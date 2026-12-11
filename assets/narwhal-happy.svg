@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -10 200 210" width="72" height="72" role="img" aria-label="narwhal happy"><g><animateTransform attributeName="transform" type="translate" values="0 0;0 3;0 0" dur="2s" repeatCount="indefinite"/>
+      <path d="M150 160 Q182 152 190 126 Q175 139 163 135 Q174 124 171 106 Q158 127 146 150 Z" fill="#6a83a1"/>
+      <path d="M93,80 L116,6 L109,80 Z" fill="#f5eddb" stroke="#d6c7a3" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M95.9 72.8 L109.9 67.8 M98.8 63.5 L110.8 58.5 M101.6 54.3 L111.6 49.3 M104.5 45.0 L112.5 40.0 M107.4 35.8 L113.4 30.8 M110.3 26.5 L114.3 21.5 M113.1 17.3 L115.1 12.3 " stroke="#d6c7a3" stroke-width="1.6" stroke-linecap="round"/>
+      <ellipse cx="100" cy="126" rx="62" ry="54" fill="#7f97b2"/>
+      <g fill="#56708f" opacity=".7">
+        <ellipse cx="68" cy="92" rx="6" ry="3.5"/><ellipse cx="132" cy="90" rx="5" ry="3"/>
+        <ellipse cx="150" cy="110" rx="4" ry="2.5"/><ellipse cx="52" cy="112" rx="4" ry="2.5"/><ellipse cx="116" cy="80" rx="3" ry="2"/>
+      </g>
+      <ellipse cx="100" cy="146" rx="42" ry="32" fill="#eaf1f8"/>
+      <ellipse cx="40" cy="116" rx="17" ry="9" fill="#6a83a1" transform="rotate(-55 40 116)"/><ellipse cx="160" cy="116" rx="17" ry="9" fill="#6a83a1" transform="rotate(55 160 116)"/>
+      <ellipse cx="68" cy="129" rx="7" ry="4.5" fill="#f3a9b6" opacity=".6"/>
+      <ellipse cx="132" cy="129" rx="7" ry="4.5" fill="#f3a9b6" opacity=".6"/>
+      <path d="M74 120 Q80 112 86 120 M114 120 Q120 112 126 120" stroke="#1d2330" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M92 130 Q100 140 108 130 Z" fill="#b8435f"/>
+      <path d="M12 182 Q28 172 50 178 T100 178 T150 178 Q172 172 188 182 Q188 197 172 198 H28 Q12 197 12 182 Z" fill="#cfe7f7" opacity=".9"/>
+      <path d="M18 188 q10 -4 20 0 M120 192 q12 -4 24 0" stroke="#b6dbf2" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M34 52 L36.4 57.6 L42 60 L36.4 62.4 L34 68 L31.6 62.4 L26 60 L31.6 57.6 Z" fill="#f6b92f"/><path d="M170 49 L172.7 55.3 L179 58 L172.7 60.7 L170 67 L167.3 60.7 L161 58 L167.3 55.3 Z" fill="#f6b92f"/><path d="M182 83 L183.5 86.5 L187 88 L183.5 89.5 L182 93 L180.5 89.5 L177 88 L180.5 86.5 Z" fill="#f6b92f"/></g></svg>

@@ -196,6 +196,15 @@ class HubSource(_Counter):
         self._count(len(r.content))
         return r.content
 
+    def declared_relation(self) -> str | None:
+        """What the Hub says this model is relative to its base: finetune, adapter,
+        quantized or merge (from tags like base_model:quantized:org/name)."""
+        for t in self._model_info().tags or []:
+            parts = t.split(":")
+            if len(parts) == 3 and parts[0] == "base_model":
+                return parts[1]
+        return None
+
     def declared_base(self) -> list[str]:
         info = self._model_info()
         card = getattr(info, "card_data", None) or getattr(info, "cardData", None)

@@ -65,48 +65,75 @@ def info(
     console.print(f"[dim]read {_mb(src.bytes_read)}[/dim]")
 
 
-def _print_report(r: DiffReport, top: int) -> None:
-    console.print(f"[bold]{r.model}[/bold]  vs  [bold]{r.base}[/bold]")
-    if r.declared_base:
-        mark = "✓" if r.base in r.declared_base else "≠"
-        console.print(
-            f"declared base: {', '.join(r.declared_base)}  [dim]({mark} compared base)[/dim]"
-        )
-    else:
-        console.print("declared base: — [dim](none in model card)[/dim]")
+SHADES = " ░▒▓█"
+ZONE_LABELS = {
+    "vocabulary": "Vocabulary",
+    "early": "Early",
+    "middle": "Middle",
+    "late": "Late",
+    "output": "Output",
+}
 
-    if r.reupload.identical:
-        console.print(
-            f"\n[bold yellow]Exact re-upload[/bold yellow]: {r.reupload.note}. No weights read."
-        )
-        console.print(f"[dim]read {_mb(r.bytes_read)} · {r.seconds:.1f}s[/dim]")
-        return
-    console.print(f"file hashes  : {r.reupload.note}")
 
-    changed = [t for t in r.tensors if t.changed]
-    console.print(f"\ntensors compared: {len(r.tensors)}   changed: {len(changed)}")
+def _zones_line(zones: dict[str, float]) -> str:
+    parts = []
+    for z, label in ZONE_LABELS.items():
+        v = zones.get(z, 0.0)
+        shade = SHADES[0] if v <= 0 else SHADES[min(4, 1 + int(v * 3.999))]
+        parts.append(f"{label} [magenta]{shade * 3}[/magenta]")
+    return "  ".join(parts)
+
+
+def _print_report(r: DiffReport, top: int, details: bool) -> None:
+    v = r.verdict
+    console.print(f"[dim]{r.model}  vs  {r.base}[/dim]\n")
+    if v is not None:
+        console.print(f"[bold]{v.title}[/bold]")
+        console.print(v.explanation)
+        if v.claim_warning:
+            console.print(f"[yellow]⚠ {v.claim_warning}[/yellow]")
+        if v.zones and v.where not in ("", "nothing"):
+            console.print(f"\nChanged: [bold]{v.where}[/bold]")
+            console.print(_zones_line(v.zones))
+    total = f" of {_mb(r.model_bytes)}" if r.model_bytes else ""
+    hint = "" if details else "  · --details for the numbers"
+    console.print(f"\n[dim]read {_mb(r.bytes_read)}{total} · {r.seconds:.1f}s{hint}[/dim]")
+    if details:
+        _print_details(r, top)
+
+
+def _print_details(r: DiffReport, top: int) -> None:
+    v = r.verdict
+    console.print()
+    if v is not None:
+        console.print(f"[dim]confidence:[/dim] {v.confidence}")
+        for e in v.evidence:
+            console.print(f"[dim]·[/dim] {e}")
+    console.print(
+        f"[dim]declared base:[/dim] {', '.join(r.declared_base) or '—'}"
+        f"   [dim]card says:[/dim] {r.claimed_relation or '—'}"
+    )
+    console.print(f"[dim]file hashes:[/dim] {r.reupload.note}")
     if r.only_in_model or r.only_in_base or r.shape_mismatch:
         console.print(
-            f"[yellow]structure: {len(r.only_in_model)} only in model, "
-            f"{len(r.only_in_base)} only in base, "
-            f"{len(r.shape_mismatch)} shape changes[/yellow]"
+            f"[dim]structure:[/dim] {len(r.only_in_model)} only in model, "
+            f"{len(r.only_in_base)} only in base, {len(r.shape_mismatch)} shape changes"
         )
     pl = r.per_layer()
     if pl:
-        console.print(f"changed per layer  [dim]0[/dim] {sparkline(pl)} [dim]{len(pl) - 1}[/dim]")
-
+        console.print(f"[dim]per layer:[/dim] 0 {sparkline(pl)} {len(pl) - 1}")
+    changed = [t for t in r.tensors if t.changed]
     if changed:
         t = Table(box=None, show_header=True, header_style="dim", pad_edge=False)
         t.add_column("tensor")
         t.add_column("rel Δ", justify="right")
         t.add_column("cos", justify="right")
+        t.add_column("rank", justify="right")
         for d in sorted(changed, key=lambda x: -x.rel_delta)[:top]:
-            t.add_row(d.name, f"{d.rel_delta:.4g}", f"{d.cosine:.5f}")
+            rank = "" if d.eff_rank is None else f"{d.eff_rank}/{d.rows_read}"
+            t.add_row(d.name, f"{d.rel_delta:.4g}", f"{d.cosine:.5f}", rank)
         console.print()
         console.print(t)
-    console.print(
-        f"\n[dim]read {_mb(r.bytes_read)} of {_mb(r.model_bytes)} · {r.seconds:.1f}s[/dim]"
-    )
 
 
 @app.command("diff")
@@ -121,6 +148,7 @@ def diff_cmd(
     top: Annotated[int, typer.Option(help="Most-changed tensors to list")] = 10,
     force: Annotated[bool, typer.Option(help="Read weights even if files are identical")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Print the report as JSON")] = False,
+    details: Annotated[bool, typer.Option(help="Show evidence and per-tensor numbers")] = False,
 ) -> None:
     """Compare a derivative with its base."""
     src = open_source(model)
@@ -140,7 +168,7 @@ def diff_cmd(
     if as_json:
         print(json.dumps(rep.to_dict(), indent=2))
     else:
-        _print_report(rep, top)
+        _print_report(rep, top, details)
 
 
 if __name__ == "__main__":

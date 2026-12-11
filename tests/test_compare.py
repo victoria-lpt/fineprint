@@ -99,7 +99,9 @@ def test_cli_diff_uses_declared_base_and_json(tmp_path, base_dir, lora_dir):
     assert sum(1 for t in d["tensors"] if t["rel_delta"] > 0) == N_LAYERS
 
     r = CliRunner().invoke(app, ["diff", str(lora_dir), str(base_dir)])
-    assert r.exit_code == 0 and "changed: 4" in r.output
+    assert r.exit_code == 0 and "Light fine-tune (LoRA)" in r.output
+    r = CliRunner().invoke(app, ["diff", str(lora_dir), str(base_dir), "--details"])
+    assert r.exit_code == 0 and "rank" in r.output
 
 
 def test_cli_info(base_dir):

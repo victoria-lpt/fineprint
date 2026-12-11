@@ -43,6 +43,8 @@ def make_plan(
     budget: int = 24 * 2**20,
     max_experts: int = 2,
     seed: int = 0,
+    deep_k: int = 64,
+    deep_layers: int = 3,
 ) -> list[Slice]:
     """Pick slices for the given shared tensor names.
 
@@ -78,21 +80,33 @@ def make_plan(
         return sum(slice_bytes(a.tensors[n], k) for n in ns)
 
     layers = sorted(by_layer)
+    # "Deep" layers get taller row blocks so the rank of a change can be measured
+    # (a rank-r update is visible only with more than r rows).
+    deep = sorted({layers[int(len(layers) * f)] for f in (1 / 6, 1 / 2, 5 / 6)}) if layers else []
+    deep = deep[:deep_layers]
+    deep_extra = sum(
+        slice_bytes(a.tensors[n], deep_k) - slice_bytes(a.tensors[n], k)
+        for layer in deep
+        for n in by_layer[layer]
+        if len(a.tensors[n].shape) == 2
+    )
+    if deep_extra > budget // 2:  # very wide models: keep the deep probes affordable
+        deep, deep_extra = deep[1:2], 0
     stride = 1
     while stride < max(1, len(layers)):
-        chosen_layers = layers[::stride]
-        if layers and layers[-1] not in chosen_layers:
-            chosen_layers.append(layers[-1])
-        total = cost(keep) + sum(cost(by_layer[layer]) for layer in chosen_layers)
+        chosen_layers = sorted(set(layers[::stride]) | set(deep) | set(layers[-1:]))
+        total = cost(keep) + sum(cost(by_layer[layer]) for layer in chosen_layers) + deep_extra
         if total <= budget:
             break
         stride += 1
     else:
-        chosen_layers = layers[:1] + layers[-1:] if layers else []
+        chosen_layers = sorted(set(layers[:1] + layers[-1:]) | set(deep))
 
     selected = keep + [n for layer in chosen_layers for n in by_layer[layer]]
     out = []
     for n in sorted(selected, key=lambda x: (layer_of(x) if layer_of(x) is not None else -1, x)):
-        r0, kk = row_block(a.tensors[n], k, seed)
+        info = a.tensors[n]
+        kk = deep_k if layer_of(n) in deep and len(info.shape) == 2 else k
+        r0, kk = row_block(info, kk, seed)
         out.append(Slice(n, r0, kk))
     return out

@@ -1,0 +1,152 @@
+"""One synthetic derivative per verdict, checked end to end through diff()."""
+
+import numpy as np
+import pytest
+
+from fineprint.compare import change_rank, diff
+from fineprint.sources import LocalSource
+from fineprint.verdict import describe_where
+from tests.conftest import N_LAYERS, base_tensors, save
+
+
+class ClaimingSource(LocalSource):
+    """A local model whose 'model card' claims a relation, like Hub tags do."""
+
+    def __init__(self, path, relation, base):
+        super().__init__(path)
+        self.relation, self.base = relation, base
+
+    def declared_relation(self):
+        return self.relation
+
+    def declared_base(self):
+        return [self.base]
+
+
+def run(model_dir, base_dir, relation=None):
+    src = ClaimingSource(model_dir, relation, str(base_dir)) if relation else LocalSource(model_dir)
+    return diff(src, LocalSource(base_dir)).verdict
+
+
+def lowrank(rank, rows, cols, scale, seed):
+    r = np.random.default_rng(seed)
+    return (r.normal(size=(rows, rank)) @ r.normal(size=(rank, cols))).astype(np.float32) * scale
+
+
+def test_exact_copy_with_false_claim(base_dir, reupload_dir):
+    v = run(reupload_dir, base_dir, relation="finetune")
+    assert v.label == "exact_copy" and v.category == "copy"
+    assert v.claim_warning == "Its model card calls it a fine-tune. Nothing was changed."
+
+
+def test_lora(base_dir, lora_dir):
+    v = run(lora_dir, base_dir)
+    assert v.label == "lora"
+    assert "about rank 2" in v.explanation and "q_proj" in v.explanation
+
+
+def test_lora_survives_bf16_rounding(tmp_path):
+    t = base_tensors()
+    b = save(tmp_path / "b", t, dtype="BF16")
+    for i in range(N_LAYERS):
+        t[f"model.layers.{i}.self_attn.q_proj.weight"] += lowrank(4, 32, 32, 0.03, i)
+        t[f"model.layers.{i}.self_attn.v_proj.weight"] += lowrank(4, 32, 32, 0.03, 10 + i)
+    m = save(tmp_path / "m", t, dtype="BF16")
+    v = run(m, b)
+    assert v.label == "lora", v.evidence
+    assert "q_proj, v_proj" in v.explanation
+
+
+def test_directional_edit(tmp_path, base_dir):
+    t = base_tensors()
+    r = np.random.default_rng(3)
+    d = r.normal(size=32).astype(np.float32)
+    d /= np.linalg.norm(d)
+    for i in range(N_LAYERS):
+        w = t[f"model.layers.{i}.mlp.down_proj.weight"]
+        t[f"model.layers.{i}.mlp.down_proj.weight"] = w - np.outer(d, d @ w)
+    v = run(save(tmp_path / "edit", t), base_dir)
+    assert v.label == "directional_edit"
+
+
+def test_full_finetune_with_zones(tmp_path, base_dir):
+    t = base_tensors()
+    r = np.random.default_rng(4)
+    for n, w in t.items():
+        layer = int(n.split(".")[2]) if ".layers." in n else 0
+        t[n] = w + r.normal(size=w.shape).astype(np.float32) * 0.008 * (1 + layer)
+    v = run(save(tmp_path / "ft", t), base_dir, relation="quantized")
+    assert v.label == "full_finetune" and v.title.startswith("Moderate")
+    assert v.zones["late"] == 1.0
+    assert v.claim_warning and "weights were trained" in v.claim_warning
+
+
+def test_precision_change(tmp_path, base_dir):
+    v = run(save(tmp_path / "bf16", base_tensors(), dtype="BF16"), base_dir, relation="finetune")
+    assert v.label == "precision_change"
+    assert "BF16 instead of F32" in v.explanation
+    assert v.claim_warning and "precision" in v.claim_warning
+
+
+def test_same_weights_vocab_resized(tmp_path, base_dir):
+    t = base_tensors()
+    t["model.embed_tokens.weight"] = np.vstack(
+        [t["model.embed_tokens.weight"], np.zeros((14, 32), np.float32)]
+    )
+    v = run(save(tmp_path / "pad", t), base_dir)
+    assert v.label == "same_weights"
+    assert "from 50 to 64 rows" in v.explanation
+
+
+def test_vocab_finetune(tmp_path, base_dir):
+    t = base_tensors()
+    t["model.embed_tokens.weight"] = np.vstack(
+        [t["model.embed_tokens.weight"], np.ones((10, 32), np.float32)]
+    )
+    r = np.random.default_rng(5)
+    for i in range(N_LAYERS):
+        n = f"model.layers.{i}.mlp.down_proj.weight"
+        t[n] = t[n] + r.normal(size=t[n].shape).astype(np.float32) * 0.05
+    v = run(save(tmp_path / "vocab", t), base_dir)
+    assert v.label == "vocab_finetune" and "10 tokens" in v.explanation
+
+
+def test_packed_quantization(tmp_path, base_dir):
+    t = base_tensors()
+    t["model.layers.0.self_attn.q_proj.qweight"] = np.zeros((4, 32), np.float32)
+    v = run(save(tmp_path / "gptq", t), base_dir)
+    assert v.label == "quantized"
+
+
+def test_unrelated_base(tmp_path, base_dir):
+    v = run(save(tmp_path / "other", base_tensors(seed=99)), base_dir)
+    assert v.label == "base_mismatch"
+    assert v.claim_warning == "Its model card names the wrong base model."
+
+
+def test_change_rank_ignores_rounding_noise():
+    r = np.random.default_rng(0)
+    base = r.normal(size=(64, 128)).astype(np.float32)
+    model = base + lowrank(3, 64, 128, 0.05, 1)
+    rank, spectrum = change_rank(model, base, "F32")
+    assert rank == 3 and spectrum[0] == 1.0
+    noisy = model + r.normal(size=model.shape).astype(np.float32) * 2.0**-9 * np.abs(model)
+    assert change_rank(noisy, base, "BF16")[0] <= 4
+
+
+@pytest.mark.parametrize(
+    "zones,expected",
+    [
+        (
+            {"vocabulary": 1, "early": 0.8, "middle": 0.2, "late": 0.1, "output": 0.1},
+            "vocabulary and early layers",
+        ),
+        (
+            {"vocabulary": 0.7, "early": 0.7, "middle": 0.8, "late": 1, "output": 0.9},
+            "everywhere, most in the late layers",
+        ),
+        ({"vocabulary": 0, "early": 0, "middle": 0, "late": 0, "output": 0}, "nothing"),
+    ],
+)
+def test_describe_where(zones, expected):
+    assert describe_where(zones) == expected
