@@ -1,0 +1,38 @@
+[project]
+name = "model-fineprint"
+version = "0.1.0"
+description = "Read the fine print of any Hugging Face model: see what was changed vs its base, reading only a few MB of weights."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Victoria Lopatynska" }]
+dependencies = [
+    "huggingface_hub>=0.30",
+    "httpx>=0.27",
+    "numpy>=1.26",
+    "typer>=0.12",
+    "rich>=13",
+]
+
+[project.scripts]
+fineprint = "fineprint.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fineprint"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
