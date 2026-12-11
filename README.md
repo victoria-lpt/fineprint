@@ -1,13 +1,72 @@
-# FinePrint
+<p align="center">
+  <img src="assets/narwhal.svg" width="160" alt="">
+</p>
 
-Read the fine print of any Hugging Face model.
+<h1 align="center">FinePrint</h1>
 
-FinePrint compares a model with its base and shows what was actually changed. It reads a
-few MB of weights over HTTP range requests instead of downloading the model.
+<p align="center"><b>Read the fine print of any Hugging Face model.</b></p>
+
+<p align="center">
+Every popular model gets hundreds of copies, quants and fine-tunes, and their model cards
+don't always tell the truth. FinePrint compares a model with its base and tells you, in
+plain words, what was actually changed, in a few seconds and without downloading it.
+</p>
+
+## What it tells you
+
+| You'll see | What it means |
+|---|---|
+| **Exact copy** | Byte-for-byte the same files as the base. |
+| **Same weights** | Re-saved or renamed, maybe with a resized vocabulary, but no weight changed. |
+| **Precision change / quantized copy** | Same model stored in fewer bits: smaller, slightly less accurate, no training. |
+| **Light fine-tune (LoRA)** | A small low-rank adapter merged in. Changes style more than knowledge. |
+| **Fine-tune** (light / moderate / heavy) | The model was trained further. Shows where it changed most. |
+| **Vocabulary-extended fine-tune** | New tokens added and trained, typical for a new language. |
+| **Doesn't match the base** | The weights are unrelated to the base the model card names. |
+
+It also checks the model card. If the card calls a model a fine-tune but nothing was
+changed, or calls it a quantized copy when it was trained, you get a warning:
+
+<p>
+  <img src="assets/narwhal-happy.svg" width="56" alt="" align="absmiddle"> label matches the weights
+  &nbsp;&nbsp;
+  <img src="assets/narwhal-suspicious.svg" width="56" alt="" align="absmiddle"> label is misleading
+  &nbsp;&nbsp;
+  <img src="assets/narwhal-alarmed.svg" width="56" alt="" align="absmiddle"> label is false
+</p>
+
+## Quick start
+
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv run fineprint info HuggingFaceTB/SmolLM2-135M-Instruct
-uv run fineprint diff HuggingFaceTB/SmolLM2-135M-Instruct   # compares with the declared base
+git clone https://github.com/victoria-lpt/fineprint.git
+cd fineprint
+uv run fineprint diff HuggingFaceTB/SmolLM2-135M-Instruct
 ```
 
-Local folders with `.safetensors` files work too.
+`diff` compares a model with the base named in its model card. You can also name the base
+yourself or point it at local folders:
+
+```bash
+uv run fineprint diff some-user/some-model org/base-model
+uv run fineprint diff ./my-finetune ./base-model
+uv run fineprint diff some-user/some-model --details   # evidence and per-tensor numbers
+uv run fineprint diff some-user/some-model --json      # machine-readable report
+uv run fineprint info some-user/some-model             # files, tensors, size
+```
+
+Private or gated models use your Hugging Face token (`HF_TOKEN` or `hf auth login`).
+
+## How it works
+
+- **No downloads.** Model files store a table of contents at the start, and the Hub serves
+  byte ranges. FinePrint reads that table and a few rows from each weight matrix, usually
+  under 10 MB even for very large models.
+- **Same rows, both models.** It samples the same rows from the model and its base, so the
+  differences line up exactly.
+- **Readable evidence.** It looks at how much each part of the model moved, whether the
+  change is low-rank (the signature of a LoRA adapter) and whether only the number format
+  changed. Then it explains the result in one sentence.
+
+Detection is rule-based today, so merges of several models are reported as fine-tunes.
