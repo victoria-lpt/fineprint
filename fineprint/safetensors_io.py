@@ -151,32 +151,49 @@ def read_rows(read: RangeReader, info: TensorInfo, row0: int, k: int) -> np.ndar
     return decode(buf, info.dtype).reshape(k, -1)
 
 
+def encode_fp8(a: np.ndarray) -> np.ndarray:
+    """Round float32 values to the nearest F8_E4M3 code (saturating at ±448)."""
+    pos = _E4M3[:0x7F]  # codes 0x00..0x7E: the finite non-negative values, ascending
+    x = np.abs(a.ravel())
+    i = np.clip(np.searchsorted(pos, x), 1, len(pos) - 1)
+    code = np.where(x - pos[i - 1] <= pos[i] - x, i - 1, i).astype(np.uint8)
+    return (code | (np.signbit(a.ravel()).astype(np.uint8) << 7)).reshape(a.shape)
+
+
+def encode(a: np.ndarray, dtype: str) -> bytes:
+    """Encode a float array as raw little-endian bytes (F32/F16/BF16/F8_E4M3)."""
+    a = np.ascontiguousarray(a, dtype=np.float32)
+    if dtype == "F32":
+        return a.astype("<f4").tobytes()
+    if dtype == "F16":
+        return a.astype("<f2").tobytes()
+    if dtype == "BF16":
+        u = a.view(np.uint32)  # round to nearest even
+        return ((u + 0x7FFF + ((u >> 16) & 1)) >> 16).astype("<u2").tobytes()
+    if dtype == "F8_E4M3":
+        return encode_fp8(a).tobytes()
+    raise ValueError(f"unsupported dtype for encoding: {dtype}")
+
+
 def write_safetensors(
     path: str,
     tensors: dict[str, np.ndarray],
-    dtype: str = "F32",
+    dtype: str | dict[str, str] = "F32",
     metadata: dict[str, str] | None = None,
 ) -> None:
-    """Minimal writer used by tests and the synthetic-derivative factory (F32/F16/BF16)."""
+    """Minimal writer used by tests and the synthetic-derivative factory.
+
+    `dtype` is one storage dtype for all tensors, or a per-tensor map (default F32).
+    """
     header: dict[str, object] = {}
     blobs = []
     offset = 0
     for name, arr in tensors.items():
-        a = np.ascontiguousarray(arr, dtype=np.float32)
-        if dtype == "F32":
-            b = a.astype("<f4").tobytes()
-        elif dtype == "F16":
-            b = a.astype("<f2").tobytes()
-        elif dtype == "BF16":
-            # round-to-nearest-even truncation of float32 to bfloat16
-            u = a.view(np.uint32)
-            u = (u + 0x7FFF + ((u >> 16) & 1)) >> 16
-            b = u.astype("<u2").tobytes()
-        else:
-            raise ValueError(dtype)
+        dt = dtype.get(name, "F32") if isinstance(dtype, dict) else dtype
+        b = encode(arr, dt)
         header[name] = {
-            "dtype": dtype,
-            "shape": list(a.shape),
+            "dtype": dt,
+            "shape": list(np.shape(arr)),
             "data_offsets": [offset, offset + len(b)],
         }
         blobs.append(b)

@@ -16,7 +16,7 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
         args: [--maxkb=500]
-        exclude: ^uv\.lock$
+        exclude: ^(uv\.lock|fineprint/data/change_model\.skops)$
   - repo: local
     hooks:
       # Personal project: refuse to push anywhere except github.com/victoria-lpt.

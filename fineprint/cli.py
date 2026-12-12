@@ -106,7 +106,8 @@ def _print_details(r: DiffReport, top: int) -> None:
     v = r.verdict
     console.print()
     if v is not None:
-        console.print(f"[dim]confidence:[/dim] {v.confidence}")
+        p = f" ({v.probability:.0%})" if v.probability is not None else ""
+        console.print(f"[dim]confidence:[/dim] {v.confidence}{p}")
         for e in v.evidence:
             console.print(f"[dim]·[/dim] {e}")
     console.print(

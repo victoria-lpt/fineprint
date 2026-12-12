@@ -11,9 +11,10 @@ import statistics
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from .classifier import predict, top_two
 from .compare import ULP_REL, DiffReport, TensorDiff
+from .zones import ZONES, vocab_growth, zone_of, zone_scores
 
-ZONES = ("vocabulary", "early", "middle", "late", "output")
 ZONE_NAMES = {
     "vocabulary": "vocabulary",
     "early": "early layers",
@@ -23,9 +24,6 @@ ZONE_NAMES = {
 }
 STRONG_ZONE = 0.5  # zones at or above this share of the top zone count as "changed"
 
-EMBED = ("embed_tokens", "wte", "word_embeddings", "tok_embeddings")
-HEAD = ("lm_head", "embed_out")
-OUTPUT_PROJ = {"o_proj", "down_proj", "dense", "c_proj", "out_proj"}
 PACKED = ("qweight", "qzeros", ".absmax", ".quant_map", "quant_state", "weight_packed")
 SCALES = ("weight_scale", "weight_scale_inv", "input_scale")
 QUANT_ULP = {**ULP_REL, "F8_E4M3": 2.0**-3, "F8_E5M2": 2.0**-2}
@@ -36,40 +34,16 @@ class Verdict:
     label: str  # machine label, e.g. "lora", "full_finetune"
     title: str  # one line, e.g. "Light fine-tune (LoRA) of SmolLM2-135M"
     explanation: str  # one or two plain sentences
-    confidence: str  # "high" | "medium"
+    confidence: str  # "high" | "medium" | "low"
     category: str  # copy | precision | trained | unrelated
     zones: dict[str, float] = field(default_factory=dict)  # 0..1 intensity per zone
     where: str = ""  # e.g. "vocabulary and early layers"
     claim_warning: str | None = None
     evidence: list[str] = field(default_factory=list)
+    probability: float | None = None  # calibrated classifier probability, when it decided
 
 
 # ---------------------------------------------------------------- zones
-
-
-def zone_of(t: TensorDiff, n_layers: int) -> str | None:
-    if t.layer is not None:
-        third = max(1, n_layers) / 3
-        return ("early", "middle", "late")[min(2, int(t.layer // third))]
-    if any(e in t.name for e in EMBED):
-        return "vocabulary"
-    if any(h in t.name for h in HEAD) or t.name.endswith("norm.weight"):
-        return "output"
-    return None
-
-
-def zone_scores(rep: DiffReport, vocab_grew: bool) -> dict[str, float]:
-    """Mean relative change per zone, scaled so the most-changed zone is 1."""
-    values: dict[str, list[float]] = {z: [] for z in ZONES}
-    for t in rep.tensors:
-        z = zone_of(t, rep.n_layers)
-        if z:
-            values[z].append(t.rel_delta)
-    raw = {z: statistics.fmean(v) if v else 0.0 for z, v in values.items()}
-    if vocab_grew:
-        raw["vocabulary"] = max(raw.values()) or 1.0
-    top = max(raw.values())
-    return {z: v / top if top > 0 else 0.0 for z, v in raw.items()}
 
 
 def describe_where(zones: dict[str, float]) -> str:
@@ -104,14 +78,7 @@ class Facts:
 
     @classmethod
     def from_report(cls, rep: DiffReport) -> Facts:
-        growth = next(
-            (
-                (old[0], new[0])
-                for name, (old, new) in rep.shape_changes.items()
-                if any(e in name for e in EMBED) and old and new and old[0] != new[0]
-            ),
-            None,
-        )
+        growth = vocab_growth(rep)
         zones = zone_scores(rep, growth is not None)
         changed = [t for t in rep.tensors if t.changed]
         ranked = [t for t in changed if t.eff_rank is not None]
@@ -252,32 +219,37 @@ def precision_change(f: Facts) -> Verdict | None:
     )
 
 
-def low_rank(f: Facts) -> Verdict | None:
-    if f.rank is None or f.rank_rows is None:
-        return None
-    # A merged adapter leaves norms and the vocabulary alone and has a low-rank change.
-    adapter_shape = not f.norms_changed and not f.vocab_growth
-    if not (f.rank <= max(1, f.rank_rows / 4) or (adapter_shape and f.rank <= f.rank_rows / 2)):
-        return None
-    evidence = [f"rank of the change ≈ {f.rank:g} (measured on {f.rank_rows:g}-row blocks)"]
+# ---------------------------------------------------------------- trained models
+# Once the clear-cut rules have passed, the model was trained or edited. The learned
+# classifier decides which kind; these functions put its answer into words.
+
+
+def rank_evidence(f: Facts) -> list[str]:
+    if f.rank is None:
+        return []
+    return [f"rank of the change ≈ {f.rank:g} (measured on {f.rank_rows:g}-row blocks)"]
+
+
+def median_change(f: Facts) -> float:
+    rels = [t.rel_delta for t in f.matrices if t.changed] or [t.rel_delta for t in f.changed]
+    return statistics.median(rels)
+
+
+def recast_evidence(f: Facts) -> list[str]:
+    t = next((t for t in f.changed if t.dtype_a != t.dtype_b), None)
+    return [f"also stored as {t.dtype_a} instead of {t.dtype_b}"] if t else []
+
+
+def lora(f: Facts) -> Verdict:
+    target = ", ".join(f.kinds) if len(f.kinds) <= 4 else "all weight matrices"
+    size = f" (about rank {round(f.rank)})" if f.rank else ""
+    evidence = rank_evidence(f)
     if not f.norms_changed:
         evidence.append("norm and bias vectors untouched")
-    if f.rank <= 1 and set(f.kinds) <= OUTPUT_PROJ:
-        layers = len({t.layer for t in f.changed if t.layer is not None})
-        return f.verdict(
-            "directional_edit",
-            f"Targeted edit of {f.base}",
-            f"A single-direction (rank-1) edit in {layers} layers' output projections, "
-            "without training.",
-            "medium",
-            "trained",
-            evidence,
-        )
-    target = ", ".join(f.kinds) if len(f.kinds) <= 4 else "all weight matrices"
     return f.verdict(
         "lora",
         f"Light fine-tune (LoRA) of {f.base}",
-        f"A small low-rank update (about rank {round(f.rank)}) was merged into {target}. "
+        f"A small low-rank update{size} was merged into {target}. "
         "Changes style more than knowledge.",
         "medium",
         "trained",
@@ -285,25 +257,21 @@ def low_rank(f: Facts) -> Verdict | None:
     )
 
 
-def finetune(f: Facts) -> Verdict:
-    rels = [t.rel_delta for t in f.matrices if t.changed] or [t.rel_delta for t in f.changed]
-    median = statistics.median(rels)
-    evidence = [f"median relative change of weight matrices: {median:.3f}"]
-    if f.rank is not None:
-        evidence.append(f"rank of the change ≈ {f.rank:g} (measured on {f.rank_rows:g}-row blocks)")
-    recast = next((t for t in f.changed if t.dtype_a != t.dtype_b), None)
-    if recast:
-        evidence.append(f"also stored as {recast.dtype_a} instead of {recast.dtype_b}")
-    if f.vocab_growth:
-        added = f.vocab_growth[1] - f.vocab_growth[0]
-        return f.verdict(
-            "vocab_finetune",
-            f"Vocabulary-extended fine-tune of {f.base}",
-            f"Added {added:,} tokens to the vocabulary and trained further; changed {f.where}.",
-            "medium",
-            "trained",
-            evidence,
-        )
+def directional_edit(f: Facts) -> Verdict:
+    layers = len({t.layer for t in f.changed if t.layer is not None})
+    return f.verdict(
+        "directional_edit",
+        f"Targeted edit of {f.base}",
+        f"A single-direction (rank-1) edit in {layers} layers' output projections, "
+        "without training.",
+        "medium",
+        "trained",
+        rank_evidence(f),
+    )
+
+
+def full_finetune(f: Facts) -> Verdict:
+    median = median_change(f)
     intensity = "Light" if median < 0.01 else "Moderate" if median < 0.05 else "Heavy"
     return f.verdict(
         "full_finetune",
@@ -311,8 +279,60 @@ def finetune(f: Facts) -> Verdict:
         f"All parts of the model were trained further; changed {f.where}.",
         "medium",
         "trained",
-        evidence,
+        [f"median relative change of weight matrices: {median:.3f}", *rank_evidence(f)]
+        + recast_evidence(f),
     )
+
+
+def vocab_finetune(f: Facts) -> Verdict:
+    added = f"Added {f.vocab_growth[1] - f.vocab_growth[0]:,} tokens to the vocabulary"
+    return f.verdict(
+        "vocab_finetune",
+        f"Vocabulary-extended fine-tune of {f.base}",
+        f"{added if f.vocab_growth else 'Extended the vocabulary'} and trained further; "
+        f"changed {f.where}.",
+        "medium",
+        "trained",
+        [f"median relative change of weight matrices: {median_change(f):.3f}"],
+    )
+
+
+def merge(f: Facts) -> Verdict:
+    return f.verdict(
+        "merge",
+        f"Merge built on {f.base}",
+        f"A blend of several fine-tuned models rather than one training run; changed {f.where}.",
+        "medium",
+        "trained",
+        [f"median relative change of weight matrices: {median_change(f):.3f}"] + recast_evidence(f),
+    )
+
+
+DESCRIBE: dict[str, Callable[[Facts], Verdict]] = {
+    "lora": lora,
+    "directional_edit": directional_edit,
+    "full_finetune": full_finetune,
+    "vocab_finetune": vocab_finetune,
+    "merge": merge,
+}
+LABEL_NAMES = {
+    "lora": "LoRA",
+    "directional_edit": "targeted edit",
+    "full_finetune": "fine-tune",
+    "vocab_finetune": "vocabulary fine-tune",
+    "merge": "merge",
+}
+CONFIDENCE = ((0.85, "high"), (0.6, "medium"), (0.0, "low"))
+
+
+def trained(f: Facts) -> Verdict:
+    guess = predict(f.rep, among=set(DESCRIBE))
+    v = DESCRIBE[guess.label](f)
+    v.probability = guess.probability
+    v.confidence = next(name for p, name in CONFIDENCE if guess.probability >= p)
+    odds = ", ".join(f"{LABEL_NAMES[k]} {p:.0%}" for k, p in top_two(guess))
+    v.evidence.append(f"learned classifier: {odds}")
+    return v
 
 
 RULES: tuple[Rule, ...] = (
@@ -322,7 +342,6 @@ RULES: tuple[Rule, ...] = (
     base_mismatch,
     same_weights,
     precision_change,
-    low_rank,
 )
 
 
@@ -355,6 +374,6 @@ def claim_warning(rep: DiffReport, v: Verdict) -> str | None:
 
 def judge(rep: DiffReport) -> Verdict:
     facts = Facts.from_report(rep)
-    verdict = next((v for rule in RULES if (v := rule(facts))), None) or finetune(facts)
+    verdict = next((v for rule in RULES if (v := rule(facts))), None) or trained(facts)
     verdict.claim_warning = claim_warning(rep, verdict)
     return verdict

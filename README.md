@@ -21,6 +21,7 @@ plain words, what was actually changed, in a few seconds and without downloading
 | **Precision change / quantized copy** | Same model stored in fewer bits: smaller, slightly less accurate, no training. |
 | **Light fine-tune (LoRA)** | A small low-rank adapter merged in. Changes style more than knowledge. |
 | **Fine-tune** (light / moderate / heavy) | The model was trained further. Shows where it changed most. |
+| **Merge** | A blend of several fine-tuned models, e.g. made with mergekit. |
 | **Vocabulary-extended fine-tune** | New tokens added and trained, typical for a new language. |
 | **Doesn't match the base** | The weights are unrelated to the base the model card names. |
 
@@ -68,5 +69,8 @@ Private or gated models use your Hugging Face token (`HF_TOKEN` or `hf auth logi
 - **Readable evidence.** It looks at how much each part of the model moved, whether the
   change is low-rank (the signature of a LoRA adapter) and whether only the number format
   changed. Then it explains the result in one sentence.
-
-Detection is rule-based today, so merges of several models are reported as fine-tunes.
+- **Rules first, then a small model.** Copies, re-saves and quantized copies are clear-cut
+  and handled by rules. For trained models, a small classifier trained on synthetic
+  derivatives tells LoRA, full fine-tunes, merges and targeted edits apart and says how
+  sure it is. A merge that averages its parts evenly looks just like a fine-tune, so those
+  are reported as fine-tunes.

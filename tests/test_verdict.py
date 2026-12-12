@@ -74,7 +74,7 @@ def test_full_finetune_with_zones(tmp_path, base_dir):
     r = np.random.default_rng(4)
     for n, w in t.items():
         layer = int(n.split(".")[2]) if ".layers." in n else 0
-        t[n] = w + r.normal(size=w.shape).astype(np.float32) * 0.008 * (1 + layer)
+        t[n] = w + r.normal(size=w.shape).astype(np.float32) * 0.008 * (1 + layer / 2)
     v = run(save(tmp_path / "ft", t), base_dir, relation="quantized")
     assert v.label == "full_finetune" and v.title.startswith("Moderate")
     assert v.zones["late"] == 1.0
@@ -150,3 +150,18 @@ def test_change_rank_ignores_rounding_noise():
 )
 def test_describe_where(zones, expected):
     assert describe_where(zones) == expected
+
+
+def test_merge(tmp_path, base_dir):
+    """Two fine-tunes combined TIES-style: sparse, sign-elected deltas everywhere."""
+    from training.factory import ties
+
+    t = base_tensors()
+    r = np.random.default_rng(6)
+    for n, w in t.items():
+        if w.ndim == 2:
+            ds = [r.normal(size=w.shape).astype(np.float32) * 0.05 for _ in range(2)]
+            t[n] = w + ties(ds, [0.5, 0.5], density=0.3)
+    v = run(save(tmp_path / "merge", t), base_dir)
+    assert v.label == "merge", v.evidence
+    assert v.title.startswith("Merge") and v.probability is not None
