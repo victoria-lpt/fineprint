@@ -175,7 +175,7 @@ def diff_cmd(
 @app.command()
 def serve(
     host: Annotated[str, typer.Option(help="Address to listen on")] = "127.0.0.1",
-    port: Annotated[int, typer.Option(help="Port")] = 7860,
+    port: Annotated[int, typer.Option(envvar="PORT", help="Port")] = 7860,
 ) -> None:
     """Run the web page (needs the `web` extra: pip install "model-fineprint[web]")."""
     try:

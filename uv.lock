@@ -300,6 +300,7 @@ dependencies = [
     { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "skops" },
+    { name = "threadpoolctl" },
     { name = "typer" },
 ]
 
@@ -314,6 +315,7 @@ dev = [
     { name = "fastapi" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "uvicorn" },
 ]
 training = [
     { name = "pandas" },
@@ -328,6 +330,7 @@ requires-dist = [
     { name = "rich", specifier = ">=13" },
     { name = "scikit-learn", specifier = ">=1.5" },
     { name = "skops", specifier = ">=0.10" },
+    { name = "threadpoolctl", specifier = ">=3" },
     { name = "typer", specifier = ">=0.12" },
     { name = "uvicorn", marker = "extra == 'web'", specifier = ">=0.30" },
 ]
@@ -338,6 +341,7 @@ dev = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.6" },
+    { name = "uvicorn", specifier = ">=0.30" },
 ]
 training = [{ name = "pandas", specifier = ">=3.1.2" }]
 
