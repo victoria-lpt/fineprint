@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinePrint</title>
+<meta name="description" content="Read the fine print of any Hugging Face model: see what was changed vs its base.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="wrap">
+  <h1><span id="logo"></span>FinePrint</h1>
+  <form class="search" id="form">
+    <input id="q" spellcheck="false" autocomplete="off" placeholder="owner/model"
+           aria-label="Hugging Face model ID">
+    <button id="go" aria-label="Check">→</button>
+  </form>
+  <div class="examples" id="examples"></div>
+
+  <section aria-live="polite">
+    <div class="top">
+      <div class="txt">
+        <div class="answer" id="answer"></div>
+        <p class="meaning" id="meaning"></p>
+        <div class="flag" id="flag"></div>
+      </div>
+      <div class="mascot" id="mascot"></div>
+    </div>
+
+    <div class="rest hide" id="rest">
+      <div class="where" id="where">
+        <div class="where-title" id="whereTitle"></div>
+        <div class="zones" id="zones"
+             aria-label="How much each part of the model changed; darker means more"></div>
+        <div class="zlabels">
+          <span>Vocabulary</span><span>Early layers</span><span>Middle layers</span>
+          <span>Late layers</span><span>Output</span>
+        </div>
+      </div>
+
+      <details>
+        <summary>Details</summary>
+        <div class="kv" id="kv"></div>
+      </details>
+    </div>
+  </section>
+</main>
+<script src="/static/narwhal.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -19,8 +19,18 @@ dependencies = [
 [project.scripts]
 fineprint = "fineprint.cli:app"
 
+[project.optional-dependencies]
+web = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
+
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = [
+    "fastapi>=0.115",
+    "pytest>=8",
+    "ruff>=0.6",
+]
 training = [
     "pandas>=3.1.2",
 ]

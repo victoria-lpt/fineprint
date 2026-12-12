@@ -172,5 +172,23 @@ def diff_cmd(
         _print_report(rep, top, details)
 
 
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option(help="Address to listen on")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="Port")] = 7860,
+) -> None:
+    """Run the web page (needs the `web` extra: pip install "model-fineprint[web]")."""
+    try:
+        import uvicorn
+
+        from .web.app import app as web_app
+    except ImportError:
+        console.print(
+            '[red]The web page needs extra packages: pip install "model-fineprint[web]"[/red]'
+        )
+        raise typer.Exit(2) from None
+    uvicorn.run(web_app, host=host, port=port)
+
+
 if __name__ == "__main__":
     app()

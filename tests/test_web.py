@@ -1,0 +1,54 @@
+"""The web API over local fixtures: no network."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fineprint.sources import LocalSource
+from fineprint.web.app import create_app
+
+
+@pytest.fixture
+def client(tmp_path, base_dir, lora_dir, reupload_dir):
+    folders = {"org/base": base_dir, "org/lora": lora_dir, "org/copy": reupload_dir}
+    nameless = tmp_path / "nameless"
+    nameless.mkdir()
+    (nameless / "model.safetensors").write_bytes((lora_dir / "model.safetensors").read_bytes())
+    folders["org/nameless"] = nameless
+
+    def open_source(repo_id):
+        src = LocalSource(folders[repo_id], id=repo_id)
+        if repo_id in ("org/lora", "org/copy"):
+            src.declared_base = lambda: ["org/base"]
+        return src
+
+    return TestClient(create_app(open_source))
+
+
+def test_page_loads(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "FinePrint" in r.text
+    assert client.get("/static/narwhal.js").status_code == 200
+
+
+def test_check_lora(client):
+    r = client.get("/api/check", params={"model": "https://huggingface.co/org/lora"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["label"] == "lora" and body["base"] == "org/base"
+    assert body["pose"] == "happy" and 0 < body["probability"] <= 1
+    assert set(body["zones"]) == {"vocabulary", "early", "middle", "late", "output"}
+
+
+def test_copy_with_explicit_base(client):
+    body = client.get("/api/check", params={"model": "org/copy", "base": "org/base"}).json()
+    assert body["label"] == "exact_copy"
+
+
+@pytest.mark.parametrize("bad", ["", "../etc/passwd", "/tmp/x", "no-slash", "a/b/c"])
+def test_rejects_anything_but_repo_ids(client, bad):
+    assert client.get("/api/check", params={"model": bad}).status_code == 400
+
+
+def test_needs_a_base(client):
+    r = client.get("/api/check", params={"model": "org/nameless"})
+    assert r.status_code == 422 and "base model" in r.json()["detail"]
