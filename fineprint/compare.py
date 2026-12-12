@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
+from threadpoolctl import threadpool_limits
 
 from .model import ModelIndex, build_index, layer_of, tensor_kind
 from .plan import Slice, make_plan
@@ -214,7 +215,9 @@ def diff(
             td.eff_rank, td.spectrum = change_rank(xa, xb, ti.dtype)
         return td
 
-    with ThreadPoolExecutor(workers) as ex:
+    # The work is many small matrices read over the network: one BLAS thread per reader
+    # thread, or idle BLAS threads spin and burn CPU (badly so on small hosts).
+    with threadpool_limits(1), ThreadPoolExecutor(workers) as ex:
         rep.tensors = list(ex.map(one, plan))
     rep.bytes_read = model_src.bytes_read + base_src.bytes_read
     rep.seconds = time.perf_counter() - t0

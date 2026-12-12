@@ -1,0 +1,10 @@
+# Render blueprint: the web page as a free Docker web service, redeployed on pushes to main.
+services:
+  - type: web
+    name: fineprint
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /

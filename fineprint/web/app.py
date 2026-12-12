@@ -11,6 +11,7 @@ import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
@@ -19,6 +20,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
 
+from ..classifier import load as load_classifier
 from ..compare import DiffReport, diff
 from ..model import NoSafetensors
 from ..sources import HubSource, Source
@@ -106,8 +108,15 @@ def check_id(value: str | None, what: str) -> str | None:
     return value
 
 
+@asynccontextmanager
+async def warm_up(app: FastAPI):
+    """Load the classifier at startup, so the first visitor doesn't wait for it."""
+    await run_in_threadpool(load_classifier)
+    yield
+
+
 def create_app(open_source: OpenSource = hub) -> FastAPI:
-    app = FastAPI(title="FinePrint", docs_url=None, redoc_url=None)
+    app = FastAPI(title="FinePrint", docs_url=None, redoc_url=None, lifespan=warm_up)
     checker = Checker(open_source)
 
     @app.get("/api/check")
