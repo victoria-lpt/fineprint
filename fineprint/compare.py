@@ -57,6 +57,7 @@ class TensorDiff:
     cosine: float
     eff_rank: int | None = None  # rank of the change above rounding noise (deep probes only)
     spectrum: list[float] | None = None  # top singular values of the change, normalised
+    frac_changed: float = 0.0  # share of the sampled values that differ at all
 
     @property
     def changed(self) -> bool:
@@ -103,14 +104,16 @@ class DiffReport:
         return d
 
 
-def _delta(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
+def _delta(a: np.ndarray, b: np.ndarray) -> tuple[float, float, float]:
+    """Relative change, cosine similarity and share of changed values from a to b."""
     a64, b64 = a.astype(np.float64).ravel(), b.astype(np.float64).ravel()
     na = np.linalg.norm(a64)
     d = np.linalg.norm(b64 - a64)
     rel = float(d / na) if na > 0 else float(d > 0)
     nb = np.linalg.norm(b64)
     cos = float(a64 @ b64 / (na * nb)) if na > 0 and nb > 0 else float(na == nb)
-    return rel, cos
+    frac = float(np.mean(a64 != b64)) if a64.size else 0.0
+    return rel, cos, frac
 
 
 def change_rank(
@@ -153,7 +156,9 @@ def diff(
     seed: int = 0,
     force: bool = False,
     deep_k: int = 64,
+    judged: bool = True,
 ) -> DiffReport:
+    """Measure how a model differs from its base; `judged` also adds the verdict."""
     from .verdict import judge
 
     t0 = time.perf_counter()
@@ -167,7 +172,7 @@ def diff(
     if rep.reupload.identical and not force:
         rep.seconds = time.perf_counter() - t0
         rep.bytes_read = model_src.bytes_read + base_src.bytes_read
-        rep.verdict = judge(rep)
+        rep.verdict = judge(rep) if judged else None
         return rep
 
     m: ModelIndex = build_index(model_src)
@@ -192,7 +197,7 @@ def diff(
         fa, fb = m.file_of[s.name], b.file_of[s.name]
         xa = read_rows(lambda st, n: model_src.read_range(fa, st, n), ti, s.row0, s.k)
         xb = read_rows(lambda st, n: base_src.read_range(fb, st, n), tb, s.row0, s.k)
-        rel, cos = _delta(xb, xa)
+        rel, cos, frac = _delta(xb, xa)
         td = TensorDiff(
             s.name,
             tensor_kind(s.name),
@@ -203,6 +208,7 @@ def diff(
             xa.shape[0],
             rel,
             cos,
+            frac_changed=frac,
         )
         if td.changed and len(ti.shape) == 2 and xa.shape[0] >= MIN_RANK_ROWS:
             td.eff_rank, td.spectrum = change_rank(xa, xb, ti.dtype)
@@ -212,5 +218,5 @@ def diff(
         rep.tensors = list(ex.map(one, plan))
     rep.bytes_read = model_src.bytes_read + base_src.bytes_read
     rep.seconds = time.perf_counter() - t0
-    rep.verdict = judge(rep)
+    rep.verdict = judge(rep) if judged else None
     return rep
