@@ -55,6 +55,7 @@ uv run fineprint diff ./my-finetune ./base-model
 uv run fineprint diff some-user/some-model --details   # evidence and per-tensor numbers
 uv run fineprint diff some-user/some-model --json      # machine-readable report
 uv run fineprint info some-user/some-model             # files, tensors, size
+uv run --extra web fineprint serve                     # the web page, on localhost:7860
 ```
 
 Private or gated models use your Hugging Face token (`HF_TOKEN` or `hf auth login`).

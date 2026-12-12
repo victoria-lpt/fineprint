@@ -121,14 +121,16 @@ class HubSource(_Counter):
         revision: str | None = None,
         token: str | None = None,
         timeout: float = 30.0,
+        anonymous: bool = False,
     ) -> None:
+        """`anonymous` never sends a token, so only public models can be read."""
         super().__init__()
         from huggingface_hub import HfApi, get_token
 
         self.id = repo_id
         self.revision = revision
-        self._token = token or os.environ.get("HF_TOKEN") or get_token()
-        self._api = HfApi(token=self._token)
+        self._token = None if anonymous else token or os.environ.get("HF_TOKEN") or get_token()
+        self._api = HfApi(token=False if anonymous else self._token)
         headers = {"User-Agent": "fineprint/0.1"}
         if self._token:
             headers["Authorization"] = f"Bearer {self._token}"
