@@ -1,10 +1,6 @@
 // FinePrint page: ask /api/check, then show the verdict. Server text is always set as text.
-const EXAMPLES = [
-  ["fine-tune", "HuggingFaceTB/SmolLM2-135M-Instruct"],
-  ["LoRA", "Sexyparabola/smollm2-135m-tictactoe"],
-  ["re-upload", "unsloth/SmolLM2-135M-Instruct"],
-  ["merge", "MergekitCloud/mergekit-125"],
-];
+// Examples were checked ahead of time (examples.json), so they show instantly.
+let EXAMPLES = [];
 
 const $ = id => document.getElementById(id);
 
@@ -32,6 +28,7 @@ function headline(title, bad) {
 }
 
 function busy(model) {
+  $("tag").textContent = "";
   $("mascot").innerHTML = narwhal("probe");
   $("answer").className = "answer busy";
   $("answer").textContent = "Reading a few MB of weights…";
@@ -42,6 +39,7 @@ function busy(model) {
 }
 
 function failed(message) {
+  $("tag").textContent = "";
   $("mascot").innerHTML = narwhal("inspect");
   $("answer").className = "answer";
   $("answer").textContent = "Couldn't check that one";
@@ -53,8 +51,9 @@ function confidence(r) {
   return r.probability == null ? r.confidence : `${r.confidence} (${Math.round(r.probability * 100)}%)`;
 }
 
-function show(r) {
+function show(r, example = false) {
   $("go").disabled = false;
+  $("tag").textContent = example ? "Example · " + r.model : "";
   $("mascot").innerHTML = narwhal(r.pose);
   headline(r.title, r.category === "unrelated");
   $("meaning").textContent = r.explanation;
@@ -71,26 +70,75 @@ function show(r) {
     return d;
   }));
 
+  showOdds(r.odds || []);
+  showLayers(r.per_layer || []);
+  showFacts(r);
+  $("rest").classList.remove("hide");
+}
+
+// One bar per kind of change the classifier weighed, likeliest first.
+function showOdds(odds) {
+  $("oddsBlock").hidden = !odds.length;
+  $("odds").replaceChildren(...odds.filter(([, p]) => p >= 0.01).map(([name, p]) => {
+    const row = el("div", "bar");
+    const fill = el("div", "fill");
+    fill.style.width = Math.max(2, p * 100).toFixed(1) + "%";
+    const track = el("div", "track");
+    track.append(fill);
+    row.append(el("span", "", name), track, el("span", "pct", Math.round(p * 100) + "%"));
+    return row;
+  }));
+}
+
+// Columns for each layer, scaled so the most-changed layer is full height.
+function showLayers(values) {
+  const known = values.filter(v => v != null);
+  const top = Math.max(0, ...known);
+  $("layersBlock").hidden = known.length < 2 || top <= 0;
+  $("layers").replaceChildren(...values.map((v, i) => {
+    const col = el("div", "col" + (v == null ? " gap" : ""));
+    col.style.height = v == null ? "100%" : Math.max(2, Math.sqrt(v / top) * 100).toFixed(1) + "%";
+    col.title = v == null ? `layer ${i}: not sampled` : `layer ${i}: ${(v * 100).toFixed(2)}% change`;
+    return col;
+  }));
+}
+
+function showFacts(r) {
   const evidence = el("ul");
-  r.evidence.forEach(e => evidence.append(el("li", "", e)));
+  r.evidence  // the classifier's odds already have their own bars
+    .filter(e => !e.startsWith("learned classifier"))
+    .forEach(e => evidence.append(el("li", "", e)));
   const total = r.model_bytes ? ` of ${size(r.model_bytes)}` : "";
   const rows = [
     ["Compared with", document.createTextNode(r.base)],
     ["Confidence", document.createTextNode(confidence(r))],
     ["Model card says", document.createTextNode(r.claimed || "—")],
-    ["Evidence", evidence],
+    ["Measured", evidence],
     ["Read", document.createTextNode(`${size(r.bytes_read)}${total} in ${r.seconds}s`)],
   ];
   $("kv").replaceChildren(...rows.flatMap(([k, v]) => { const s = el("span"); s.append(v); return [el("span", "", k), s]; }));
-  $("rest").classList.remove("hide");
 }
 
-async function check(model) {
+function toggleDetails() {
+  const open = $("details").hidden;
+  $("details").hidden = !open;
+  $("more").setAttribute("aria-expanded", String(open));
+  $("more").textContent = open ? "Hide details" : "See details";
+}
+
+function highlight(model) {
+  document.querySelectorAll(".ex").forEach(b => b.classList.toggle("on", b.dataset.id === model));
+}
+
+// An example picked from the links leaves the input empty: the page says it's an example.
+async function check(model, picked = false) {
   model = model.trim();
   if (!model) return;
-  $("q").value = model;
-  document.querySelectorAll(".ex").forEach(b => b.classList.toggle("on", b.dataset.id === model));
+  $("q").value = picked ? "" : model;
+  highlight(model);
   history.replaceState(null, "", "?model=" + encodeURIComponent(model));
+  const known = EXAMPLES.find(e => e.result.model === model);
+  if (known) return show(known.result, true);
   busy(model);
   try {
     const res = await fetch("/api/check?model=" + encodeURIComponent(model));
@@ -102,16 +150,23 @@ async function check(model) {
   }
 }
 
-EXAMPLES.forEach(([label, id]) => {
-  const b = el("button", "ex", label);
-  b.type = "button";
-  b.dataset.id = id;
-  b.onclick = () => check(id);
-  $("examples").append(b);
-});
+async function start() {
+  try { EXAMPLES = await (await fetch("/static/examples.json")).json(); } catch { EXAMPLES = []; }
+  if (EXAMPLES.length) $("examples").append(el("span", "try", "Try an example:"));
+  EXAMPLES.forEach(({ name, result }) => {
+    const b = el("button", "ex", name);
+    b.type = "button";
+    b.dataset.id = result.model;
+    b.onclick = () => check(result.model, true);
+    $("examples").append(b);
+  });
+  const asked = new URLSearchParams(location.search).get("model");
+  if (asked) return check(asked);
+  if (EXAMPLES.length) { highlight(EXAMPLES[0].result.model); show(EXAMPLES[0].result, true); }
+}
+
+$("more").onclick = toggleDetails;
 $("form").onsubmit = e => { e.preventDefault(); check($("q").value); };
 $("logo").innerHTML = narwhal.mark(26);
 $("mascot").innerHTML = narwhal("inspect");
-
-const start = new URLSearchParams(location.search).get("model");
-if (start) check(start);
+start();

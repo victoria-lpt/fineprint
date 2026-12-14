@@ -41,6 +41,9 @@ class Verdict:
     claim_warning: str | None = None
     evidence: list[str] = field(default_factory=list)
     probability: float | None = None  # calibrated classifier probability, when it decided
+    odds: list[tuple[str, float]] = field(
+        default_factory=list
+    )  # every kind it weighed, likeliest first
 
 
 # ---------------------------------------------------------------- zones
@@ -330,6 +333,9 @@ def trained(f: Facts) -> Verdict:
     v = DESCRIBE[guess.label](f)
     v.probability = guess.probability
     v.confidence = next(name for p, name in CONFIDENCE if guess.probability >= p)
+    v.odds = [
+        (LABEL_NAMES[k], p) for k, p in sorted(guess.probabilities.items(), key=lambda kv: -kv[1])
+    ]
     odds = ", ".join(f"{LABEL_NAMES[k]} {p:.0%}" for k, p in top_two(guess))
     v.evidence.append(f"learned classifier: {odds}")
     return v

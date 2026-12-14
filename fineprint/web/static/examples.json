@@ -1,0 +1,320 @@
+[
+ {
+  "name": "LoRA",
+  "result": {
+   "model": "Sexyparabola/smollm2-135m-tictactoe",
+   "base": "HuggingFaceTB/SmolLM2-135M-Instruct",
+   "label": "lora",
+   "category": "trained",
+   "title": "Light fine-tune (LoRA) of SmolLM2-135M-Instruct",
+   "explanation": "A small low-rank update (about rank 21) was merged into all weight matrices. Changes style more than knowledge.",
+   "warning": null,
+   "confidence": "high",
+   "probability": 0.9859396997224062,
+   "zones": {
+    "vocabulary": 0.0,
+    "early": 0.6058666419456296,
+    "middle": 0.6318870660634697,
+    "late": 1.0,
+    "output": 0.0
+   },
+   "where": "early layers, middle layers and late layers",
+   "evidence": [
+    "210 of 272 sampled tensors changed",
+    "rank of the change ≈ 21 (measured on 64-row blocks)",
+    "norm and bias vectors untouched",
+    "learned classifier: LoRA 99%, merge 1%"
+   ],
+   "claimed": "adapter",
+   "odds": [
+    [
+     "LoRA",
+     0.9859396997224062
+    ],
+    [
+     "merge",
+     0.011753166621768925
+    ],
+    [
+     "targeted edit",
+     0.00122451331206288
+    ],
+    [
+     "vocabulary fine-tune",
+     0.000566389377618364
+    ],
+    [
+     "fine-tune",
+     0.0005162309661435536
+    ]
+   ],
+   "per_layer": [
+    0.022879657388004983,
+    0.014279955062031897,
+    0.014694263384844029,
+    0.012310286561550006,
+    0.008723965815188793,
+    0.009354493590020578,
+    0.011152418371507043,
+    0.007788343882146731,
+    0.012548303983206983,
+    0.02129617629375409,
+    0.01725956013506856,
+    0.010565564731893665,
+    0.011112667576178964,
+    0.016951202712559874,
+    0.01705582419569861,
+    0.009791378011921531,
+    0.01395166918171039,
+    0.008723949745820843,
+    0.022757733028449526,
+    0.013366961603278712,
+    0.0358761380774523,
+    0.03425804928996464,
+    0.0186275841321197,
+    0.09675679781856947,
+    0.03431647328032482,
+    0.018138561415100164,
+    0.014960109232069434,
+    0.030387065605472354,
+    0.022602643790454888,
+    0.02503860021908144
+   ],
+   "pose": "happy",
+   "bytes_read": 9734528,
+   "model_bytes": 538060032,
+   "seconds": 8.03
+  }
+ },
+ {
+  "name": "fine-tune",
+  "result": {
+   "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+   "base": "HuggingFaceTB/SmolLM2-135M",
+   "label": "full_finetune",
+   "category": "trained",
+   "title": "Heavy fine-tune of SmolLM2-135M",
+   "explanation": "All parts of the model were trained further; changed everywhere, most in the vocabulary.",
+   "warning": "Its model card calls it a quantized copy, but the weights were trained.",
+   "confidence": "medium",
+   "probability": 0.8449076422652089,
+   "zones": {
+    "vocabulary": 1.0,
+    "early": 0.6758522618321607,
+    "middle": 0.5762058332755894,
+    "late": 0.706567908806341,
+    "output": 0.0640843848262979
+   },
+   "where": "everywhere, most in the vocabulary",
+   "evidence": [
+    "272 of 272 sampled tensors changed",
+    "median relative change of weight matrices: 0.078",
+    "rank of the change ≈ 62 (measured on 64-row blocks)",
+    "learned classifier: fine-tune 84%, merge 7%"
+   ],
+   "claimed": "quantized",
+   "odds": [
+    [
+     "fine-tune",
+     0.8449076422652089
+    ],
+    [
+     "merge",
+     0.07220047683608277
+    ],
+    [
+     "targeted edit",
+     0.04954155719943471
+    ],
+    [
+     "vocabulary fine-tune",
+     0.021955903216755338
+    ],
+    [
+     "LoRA",
+     0.011394420482518373
+    ]
+   ],
+   "per_layer": [
+    0.32347254791950886,
+    0.11490720412257313,
+    0.15079753808826168,
+    0.10699225117148331,
+    0.08540133432051496,
+    0.08976503155573275,
+    0.09106774915971728,
+    0.08705423022768118,
+    0.09044934198429398,
+    0.09209137639557693,
+    0.1274938049788081,
+    0.11103885964353248,
+    0.08996361311777944,
+    0.08500522295103789,
+    0.16938182594312093,
+    0.10752531373498844,
+    0.09893065604177312,
+    0.09894476541040872,
+    0.17869523335234702,
+    0.08190005696490388,
+    0.16315408451338193,
+    0.2981873096370796,
+    0.1774647977368283,
+    0.38006727072982316,
+    0.2807350171711425,
+    0.14340269505687916,
+    0.14139801390972165,
+    0.2395551887490143,
+    0.14370522322433654,
+    0.11382828105847272
+   ],
+   "pose": "suspicious",
+   "bytes_read": 6664448,
+   "model_bytes": 269030016,
+   "seconds": 7.22
+  }
+ },
+ {
+  "name": "merge",
+  "result": {
+   "model": "MergekitCloud/mergekit-125",
+   "base": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+   "label": "merge",
+   "category": "trained",
+   "title": "Merge built on Qwen2.5-Coder-0.5B-Instruct",
+   "explanation": "A blend of several fine-tuned models rather than one training run; changed everywhere, most in the vocabulary.",
+   "warning": null,
+   "confidence": "medium",
+   "probability": 0.8033060597789958,
+   "zones": {
+    "vocabulary": 1.0,
+    "early": 1.0,
+    "middle": 0.9134204775591709,
+    "late": 0.9334985205916853,
+    "output": 0.07555978559557901
+   },
+   "where": "everywhere, most in the vocabulary",
+   "evidence": [
+    "289 of 289 sampled tensors changed",
+    "median relative change of weight matrices: 0.358",
+    "learned classifier: merge 80%, fine-tune 11%"
+   ],
+   "claimed": "merge",
+   "odds": [
+    [
+     "merge",
+     0.8033060597789958
+    ],
+    [
+     "fine-tune",
+     0.10533482295330929
+    ],
+    [
+     "targeted edit",
+     0.054538363165974414
+    ],
+    [
+     "vocabulary fine-tune",
+     0.024246929737798687
+    ],
+    [
+     "LoRA",
+     0.012573824363921765
+    ]
+   ],
+   "per_layer": [
+    0.7888512391884096,
+    0.4647944668415395,
+    0.3942711682094995,
+    0.40962897283068567,
+    0.39457472839673763,
+    0.4440914641084351,
+    0.4888612141650582,
+    0.4691124568126744,
+    0.3659727269953747,
+    0.38598886516621034,
+    0.43088599375407405,
+    0.614269104676261,
+    0.39099185333307773,
+    0.4404877843657228,
+    0.408753303806566,
+    0.4040168274530828,
+    0.3851977364409732,
+    0.39436739767092815,
+    0.3967059948495686,
+    0.3901714904189114,
+    0.38261578130584273,
+    0.4302851717531136,
+    0.39952080107498195,
+    0.785599929822199
+   ],
+   "pose": "happy",
+   "bytes_read": 12115456,
+   "model_bytes": 987579904,
+   "seconds": 9.98
+  }
+ },
+ {
+  "name": "re-upload",
+  "result": {
+   "model": "unsloth/SmolLM2-135M-Instruct",
+   "base": "HuggingFaceTB/SmolLM2-135M-Instruct",
+   "label": "same_weights",
+   "category": "copy",
+   "title": "Same weights as SmolLM2-135M-Instruct",
+   "explanation": "Re-saved without changing any weights. The vocabulary table was resized from 49,152 to 49,153 rows.",
+   "warning": "Its model card calls it a fine-tune. Nothing was changed.",
+   "confidence": "high",
+   "probability": null,
+   "zones": {
+    "vocabulary": 1.0,
+    "early": 0.0,
+    "middle": 0.0,
+    "late": 0.0,
+    "output": 0.0
+   },
+   "where": "vocabulary",
+   "evidence": [
+    "0 of 271 sampled tensors changed",
+    "embedding shape changed, all shared weights identical"
+   ],
+   "claimed": "finetune",
+   "odds": [],
+   "per_layer": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pose": "alarmed",
+   "bytes_read": 6655232,
+   "model_bytes": 269031168,
+   "seconds": 7.6
+  }
+ }
+]
