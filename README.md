@@ -13,7 +13,8 @@ plain words, what was actually changed, in a few seconds and without downloading
 </p>
 
 <p align="center">
-<a href="https://fineprint-wayv.onrender.com"><b>Try it in your browser →</b></a><br>
+<a href="https://fineprint-wayv.onrender.com"><b>Try it in your browser →</b></a>
+&nbsp;·&nbsp; <a href="https://huggingface.co/spaces/victoria-lpt/fineprint">on Hugging Face Spaces</a><br>
 <sub>Free hosting: the first visit after a quiet spell can take a minute to wake up.</sub>
 </p>
 
