@@ -17,6 +17,11 @@ plain words, what was actually changed, in a few seconds and without downloading
 <sub>Free hosting: the first visit after a quiet spell can take a minute to wake up.</sub>
 </p>
 
+<p align="center">
+  <img src="assets/screenshot.png" width="480"
+       alt="FinePrint showing a LoRA fine-tune of SmolLM2-135M-Instruct, with confidence bars and change per layer">
+</p>
+
 ## What it tells you
 
 | You'll see | What it means |
