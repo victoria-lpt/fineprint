@@ -21,6 +21,7 @@
   <section aria-live="polite">
     <div class="top">
       <div class="txt">
+        <div class="tag" id="tag"></div>
         <div class="answer" id="answer"></div>
         <p class="meaning" id="meaning"></p>
         <div class="flag" id="flag"></div>
@@ -39,10 +40,24 @@
         </div>
       </div>
 
-      <details>
-        <summary>Details</summary>
-        <div class="kv" id="kv"></div>
-      </details>
+      <button class="more" id="more" type="button" aria-expanded="false" aria-controls="details">
+        See details
+      </button>
+      <div class="details" id="details" hidden>
+        <div class="block" id="oddsBlock">
+          <div class="block-title">How sure</div>
+          <div class="bars" id="odds"></div>
+        </div>
+        <div class="block" id="layersBlock">
+          <div class="block-title">Change by layer</div>
+          <div class="layers" id="layers" aria-label="How much each layer changed"></div>
+          <div class="axis"><span>first layer</span><span>last layer</span></div>
+        </div>
+        <div class="block">
+          <div class="block-title">Evidence</div>
+          <div class="kv" id="kv"></div>
+        </div>
+      </div>
     </div>
   </section>
 </main>

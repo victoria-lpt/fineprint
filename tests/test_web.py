@@ -4,7 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fineprint.sources import LocalSource
+from fineprint.web import examples
 from fineprint.web.app import create_app
+from tests.conftest import N_LAYERS
 
 
 @pytest.fixture
@@ -21,7 +23,7 @@ def client(tmp_path, base_dir, lora_dir, reupload_dir):
             src.declared_base = lambda: ["org/base"]
         return src
 
-    return TestClient(create_app(open_source))
+    return TestClient(create_app(open_source, examples=[]))
 
 
 def test_page_loads(client):
@@ -37,6 +39,7 @@ def test_check_lora(client):
     assert body["label"] == "lora" and body["base"] == "org/base"
     assert body["pose"] == "happy" and 0 < body["probability"] <= 1
     assert set(body["zones"]) == {"vocabulary", "early", "middle", "late", "output"}
+    assert body["odds"][0][0] == "LoRA" and len(body["per_layer"]) == N_LAYERS
 
 
 def test_copy_with_explicit_base(client):
@@ -52,3 +55,20 @@ def test_rejects_anything_but_repo_ids(client, bad):
 def test_needs_a_base(client):
     r = client.get("/api/check", params={"model": "org/nameless"})
     assert r.status_code == 422 and "base model" in r.json()["detail"]
+
+
+def test_examples_answer_without_reading_anything():
+    def no_network(repo_id):
+        raise AssertionError("examples must not be checked again")
+
+    known = [{"name": "LoRA", "result": {"model": "org/lora", "title": "Light fine-tune"}}]
+    client = TestClient(create_app(no_network, examples=known))
+    assert (
+        client.get("/api/check", params={"model": "org/lora"}).json()["title"] == "Light fine-tune"
+    )
+
+
+def test_shipped_examples_are_complete():
+    shipped = examples.load()
+    assert [e["name"] for e in shipped] == [name for name, _ in examples.EXAMPLES]
+    assert all(e["result"]["title"] and e["result"]["zones"] for e in shipped)

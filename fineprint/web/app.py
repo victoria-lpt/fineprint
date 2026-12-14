@@ -7,6 +7,7 @@ deployment can't be used to read files or private models. One check runs at a ti
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 from collections import OrderedDict
@@ -24,6 +25,7 @@ from ..classifier import load as load_classifier
 from ..compare import DiffReport, diff
 from ..model import NoSafetensors
 from ..sources import HubSource, Source
+from .examples import load as load_examples
 
 STATIC = Path(__file__).parent / "static"
 REPO_ID = re.compile(r"^[A-Za-z0-9][\w.-]{0,95}/[\w.-]{1,96}$")
@@ -60,6 +62,8 @@ def summary(rep: DiffReport) -> dict:
         "where": v.where,
         "evidence": v.evidence,
         "claimed": rep.claimed_relation,
+        "odds": v.odds,
+        "per_layer": [None if math.isnan(x) else x for x in rep.per_layer()],
         "pose": pose(rep),
         "bytes_read": rep.bytes_read,
         "model_bytes": rep.model_bytes,
@@ -68,15 +72,21 @@ def summary(rep: DiffReport) -> dict:
 
 
 class Checker:
-    """Runs one check at a time and remembers recent answers."""
+    """Runs one check at a time and remembers recent answers.
 
-    def __init__(self, open_source: OpenSource) -> None:
+    `known` answers (the page's examples) are always served from memory.
+    """
+
+    def __init__(self, open_source: OpenSource, known: list[dict] = ()) -> None:
         self.open = open_source
         self.lock = threading.Lock()
+        self.known = {(e["result"]["model"], None): e["result"] for e in known}
         self.cache: OrderedDict[tuple[str, str | None], dict] = OrderedDict()
 
     def __call__(self, model: str, base: str | None) -> dict:
         key = (model, base)
+        if key in self.known:
+            return self.known[key]
         with self.lock:
             if key in self.cache:
                 self.cache.move_to_end(key)
@@ -115,9 +125,9 @@ async def warm_up(app: FastAPI):
     yield
 
 
-def create_app(open_source: OpenSource = hub) -> FastAPI:
+def create_app(open_source: OpenSource = hub, examples: list[dict] | None = None) -> FastAPI:
     app = FastAPI(title="FinePrint", docs_url=None, redoc_url=None, lifespan=warm_up)
-    checker = Checker(open_source)
+    checker = Checker(open_source, load_examples() if examples is None else examples)
 
     @app.get("/api/check")
     async def check(

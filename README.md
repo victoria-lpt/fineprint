@@ -12,6 +12,11 @@ don't always tell the truth. FinePrint compares a model with its base and tells 
 plain words, what was actually changed, in a few seconds and without downloading it.
 </p>
 
+<p align="center">
+<a href="https://fineprint-wayv.onrender.com"><b>Try it in your browser →</b></a><br>
+<sub>Free hosting: the first visit after a quiet spell can take a minute to wake up.</sub>
+</p>
+
 ## What it tells you
 
 | You'll see | What it means |
