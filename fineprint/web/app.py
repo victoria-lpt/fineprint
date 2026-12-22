@@ -39,8 +39,10 @@ def hub(repo_id: str) -> Source:
 
 
 def pose(rep: DiffReport) -> str:
-    """The narwhal's mood: happy, suspicious about the model card, or alarmed."""
+    """The narwhal's mood: happy, suspicious about the model card, alarmed, or still looking."""
     v = rep.verdict
+    if v.category == "unknown":
+        return "inspect"
     if v.category == "unrelated" or (v.claim_warning and v.category == "copy"):
         return "alarmed"
     return "suspicious" if v.claim_warning else "happy"

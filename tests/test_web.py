@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from fineprint.sources import LocalSource
 from fineprint.web import examples
 from fineprint.web.app import create_app
-from tests.conftest import N_LAYERS
+from tests.conftest import N_LAYERS, base_tensors, save
 
 
 @pytest.fixture
@@ -16,6 +16,9 @@ def client(tmp_path, base_dir, lora_dir, reupload_dir):
     nameless.mkdir()
     (nameless / "model.safetensors").write_bytes((lora_dir / "model.safetensors").read_bytes())
     folders["org/nameless"] = nameless
+    folders["org/renamed"] = save(
+        tmp_path / "renamed", {f"other.{n}": w for n, w in base_tensors().items()}
+    )
 
     def open_source(repo_id):
         src = LocalSource(folders[repo_id], id=repo_id)
@@ -45,6 +48,12 @@ def test_check_lora(client):
 def test_copy_with_explicit_base(client):
     body = client.get("/api/check", params={"model": "org/copy", "base": "org/base"}).json()
     assert body["label"] == "exact_copy"
+
+
+def test_says_when_it_cannot_compare(client):
+    body = client.get("/api/check", params={"model": "org/renamed", "base": "org/base"}).json()
+    assert body["label"] == "not_comparable" and body["pose"] == "inspect"
+    assert body["warning"] is None and body["zones"] == {}
 
 
 @pytest.mark.parametrize("bad", ["", "../etc/passwd", "/tmp/x", "no-slash", "a/b/c"])
