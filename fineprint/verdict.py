@@ -11,6 +11,7 @@ import statistics
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from .adapter import AdapterInfo
 from .classifier import predict, top_two
 from .compare import ULP_REL, DiffReport, TensorDiff
 from .zones import ZONES, vocab_growth, zone_of, zone_scores
@@ -35,7 +36,7 @@ class Verdict:
     title: str  # one line, e.g. "Light fine-tune (LoRA) of SmolLM2-135M"
     explanation: str  # one or two plain sentences
     confidence: str  # "high" | "medium" | "low" | "none"
-    category: str  # copy | precision | trained | unrelated | unknown
+    category: str  # copy | precision | trained | adapter | unrelated | unknown
     zones: dict[str, float] = field(default_factory=dict)  # 0..1 intensity per zone
     where: str = ""  # e.g. "vocabulary and early layers"
     claim_warning: str | None = None
@@ -122,6 +123,73 @@ class Facts:
 Rule = Callable[[Facts], Verdict | None]
 
 
+MIN_MEASURED = 12  # fewer sampled matrices than this can't give high confidence
+
+
+def lora_file(f: Facts) -> Verdict | None:
+    """A separate LoRA: say what it adjusts and how strongly, and only certain problems."""
+    a = f.rep.adapter
+    if a is None:
+        return None
+    where = " and ".join(filter(None, [", ".join(a.parts[:-1]), a.parts[-1]]))
+    evidence = [
+        f"rank {a.rank}, scaling {a.scaling:.3g}",
+        f"adjusts {a.modules} weight matrices: {', '.join(a.targets[:6])}"
+        + (" and more" if len(a.targets) > 6 else ""),
+        fit_evidence(a),
+    ]
+    if a.replaced:
+        evidence.append(f"also replaces {len(a.replaced)} whole tensors, e.g. {a.replaced[0]}")
+
+    if a.size_clashes > a.modules / 2:
+        v = f.verdict(
+            "lora_mismatch",
+            f"LoRA made for a different base than {f.base}",
+            "Its layer sizes don't match this model, so it can't be loaded on it.",
+            "high",
+            "unrelated",
+        )
+        v.evidence = evidence
+        return v
+
+    if a.untrained:
+        text, confidence = f"Set up to adjust the {where} layers, but it holds no changes.", "high"
+    elif f.changed:
+        median = median_change(f)
+        text = f"A {intensity(median).lower()} adjustment to the {where} layers."
+        evidence.append(
+            f"median relative change: {median:.3f}, from {len(f.rep.tensors)} of these matrices"
+        )
+        enough = len(f.rep.tensors) >= min(a.modules, MIN_MEASURED)
+        confidence = "high" if enough and a.matched == a.modules else "medium"
+    else:
+        text = f"Adjusts the {where} layers. FinePrint couldn't measure how strongly."
+        confidence = "low"
+    v = f.verdict(
+        "lora_file",
+        f"LoRA add-on for {f.base}",
+        f"{text} Needs the base model to run.",
+        confidence,
+        "adapter",
+    )
+    v.evidence = evidence
+    if not f.changed:
+        v.zones, v.where = {}, ""
+    if a.untrained:
+        v.claim_warning = "It has no effect: it was never trained."
+    return v
+
+
+def fit_evidence(a: AdapterInfo) -> str:
+    if a.layout == "partial":
+        return f"{a.matched} of {a.modules} matched to the base by name; the rest not checked"
+    if a.layout == "prefix":
+        return "matches the base, though its files name the layers differently"
+    if not a.measurable:
+        return "matches the base by name; sizes not checked"
+    return "matches the base by name and size"
+
+
 def exact_copy(f: Facts) -> Verdict | None:
     if not f.rep.reupload.identical:
         return None
@@ -174,8 +242,8 @@ def not_comparable(f: Facts) -> Verdict | None:
         return None
     if f.rep.adapter_only:
         why = (
-            "This is a separate adapter file, such as a LoRA, that is loaded on top of the "
-            "base model. FinePrint can't read these yet."
+            "This is a separate adapter file that is loaded on top of the base model. "
+            "FinePrint can only read standard LoRA files so far."
         )
     else:
         why = (
@@ -266,6 +334,10 @@ def median_change(f: Facts) -> float:
     return statistics.median(rels)
 
 
+def intensity(median: float) -> str:
+    return "Light" if median < 0.01 else "Moderate" if median < 0.05 else "Heavy"
+
+
 def recast_evidence(f: Facts) -> list[str]:
     t = next((t for t in f.changed if t.dtype_a != t.dtype_b), None)
     return [f"also stored as {t.dtype_a} instead of {t.dtype_b}"] if t else []
@@ -303,10 +375,9 @@ def directional_edit(f: Facts) -> Verdict:
 
 def full_finetune(f: Facts) -> Verdict:
     median = median_change(f)
-    intensity = "Light" if median < 0.01 else "Moderate" if median < 0.05 else "Heavy"
     return f.verdict(
         "full_finetune",
-        f"{intensity} fine-tune of {f.base}",
+        f"{intensity(median)} fine-tune of {f.base}",
         f"All parts of the model were trained further; changed {f.where}.",
         "medium",
         "trained",
@@ -370,6 +441,7 @@ def trained(f: Facts) -> Verdict:
 
 
 RULES: tuple[Rule, ...] = (
+    lora_file,
     exact_copy,
     packed_quantization,
     fp8_quantization,
@@ -392,6 +464,8 @@ CLAIMED = {
 
 def claim_warning(rep: DiffReport, v: Verdict) -> str | None:
     """Warn only where the model card clearly disagrees with the weights."""
+    if rep.adapter:
+        return v.claim_warning  # the card's labels describe whole models
     if v.category == "unrelated":
         return "Its model card names the wrong base model."
     claimed = rep.claimed_relation
