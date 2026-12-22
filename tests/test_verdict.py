@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from fineprint.compare import change_rank, diff
+from fineprint.safetensors_io import write_safetensors
 from fineprint.sources import LocalSource
 from fineprint.verdict import describe_where
 from tests.conftest import N_LAYERS, base_tensors, save
@@ -31,6 +32,39 @@ def run(model_dir, base_dir, relation=None):
 def lowrank(rank, rows, cols, scale, seed):
     r = np.random.default_rng(seed)
     return (r.normal(size=(rows, rank)) @ r.normal(size=(rank, cols))).astype(np.float32) * scale
+
+
+def assert_not_comparable(v):
+    assert v.label == "not_comparable" and v.category == "unknown"
+    assert v.confidence == "none" and v.claim_warning is None
+    assert v.zones == {} and v.where == ""
+
+
+def test_separate_lora_is_not_called_a_copy(tmp_path, base_dir):
+    t = {}
+    for i in range(N_LAYERS):
+        p = f"base_model.model.model.layers.{i}.self_attn.q_proj."
+        t[p + "lora_A.weight"] = lowrank(2, 2, 32, 1.0, i)
+        t[p + "lora_B.weight"] = lowrank(2, 32, 2, 0.05, i)
+    d = tmp_path / "adapter"
+    d.mkdir()
+    write_safetensors(str(d / "adapter_model.safetensors"), t)
+    v = run(d, base_dir, relation="adapter")
+    assert_not_comparable(v)
+    assert "separate adapter file" in v.explanation
+
+
+def test_no_names_in_common(tmp_path, base_dir):
+    t = {f"other.{n}": w for n, w in base_tensors().items()}
+    v = run(save(tmp_path / "renamed", t), base_dir, relation="finetune")
+    assert_not_comparable(v)
+    assert "adapter" not in v.explanation
+
+
+def test_only_norms_match(tmp_path, base_dir):
+    """Like a 4-bit MLX copy: matrices are packed into another shape, norms are untouched."""
+    t = {n: w[:, ::8] if w.ndim == 2 else w for n, w in base_tensors().items()}
+    assert_not_comparable(run(save(tmp_path / "packed", t), base_dir, relation="finetune"))
 
 
 def test_exact_copy_with_false_claim(base_dir, reupload_dir):

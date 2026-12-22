@@ -60,7 +60,7 @@ function show(r, example = false) {
   $("flag").textContent = r.warning ? "⚠ " + r.warning : "";
   $("flag").classList.toggle("bad", r.pose === "alarmed");
 
-  const zones = r.category === "unrelated" ? null : r.zones;
+  const zones = ["unrelated", "unknown"].includes(r.category) ? null : r.zones;
   $("where").classList.toggle("none", !zones);
   $("whereTitle").replaceChildren("Changed: ", el("b", "", r.where || "nothing"));
   $("zones").replaceChildren(...["vocabulary", "early", "middle", "late", "output"].map(z => {

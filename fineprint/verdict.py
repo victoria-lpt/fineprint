@@ -34,8 +34,8 @@ class Verdict:
     label: str  # machine label, e.g. "lora", "full_finetune"
     title: str  # one line, e.g. "Light fine-tune (LoRA) of SmolLM2-135M"
     explanation: str  # one or two plain sentences
-    confidence: str  # "high" | "medium" | "low"
-    category: str  # copy | precision | trained | unrelated
+    confidence: str  # "high" | "medium" | "low" | "none"
+    category: str  # copy | precision | trained | unrelated | unknown
     zones: dict[str, float] = field(default_factory=dict)  # 0..1 intensity per zone
     where: str = ""  # e.g. "vocabulary and early layers"
     claim_warning: str | None = None
@@ -163,6 +163,34 @@ def fp8_quantization(f: Facts) -> Verdict | None:
         "precision",
         ["FP8 weights with separate scale tensors"],
     )
+
+
+def not_comparable(f: Facts) -> Verdict | None:
+    """No weight matrix lines up with the base, so "no change found" would mean nothing."""
+    compared = any(
+        len(t.shape) >= 2 and zone_of(t, f.rep.n_layers) != "vocabulary" for t in f.rep.tensors
+    )
+    if compared:
+        return None
+    if f.rep.adapter_only:
+        why = (
+            "This is a separate adapter file, such as a LoRA, that is loaded on top of the "
+            "base model. FinePrint can't read these yet."
+        )
+    else:
+        why = (
+            "Its main weights are named or stored differently from the base, so FinePrint "
+            "can't tell whether they were changed."
+        )
+    v = f.verdict("not_comparable", f"Can't compare with {f.base}", why, "none", "unknown")
+    v.evidence = [
+        "no weight matrix outside the vocabulary matches the base by name and shape",
+        f"{len(f.rep.only_in_model)} tensors only in this model, "
+        f"{len(f.rep.only_in_base)} only in the base, "
+        f"{len(f.rep.shape_mismatch)} with a different shape",
+    ]
+    v.zones, v.where = {}, ""
+    return v
 
 
 def base_mismatch(f: Facts) -> Verdict | None:
@@ -345,6 +373,7 @@ RULES: tuple[Rule, ...] = (
     exact_copy,
     packed_quantization,
     fp8_quantization,
+    not_comparable,
     base_mismatch,
     same_weights,
     precision_change,
