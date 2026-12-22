@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 from threadpoolctl import threadpool_limits
 
+from . import adapter
+from .adapter import AdapterInfo
 from .model import ModelIndex, build_index, layer_of, tensor_kind
 from .plan import Slice, make_plan
 from .safetensors_io import read_rows
@@ -79,6 +81,7 @@ class DiffReport:
     reupload: ReuploadCheck
     claimed_relation: str | None = None
     adapter_only: bool = False  # the weights are a separate adapter, e.g. an unmerged LoRA
+    adapter: AdapterInfo | None = None  # set when that adapter is a LoRA we can read
     tensors: list[TensorDiff] = field(default_factory=list)
     only_in_model: list[str] = field(default_factory=list)
     only_in_base: list[str] = field(default_factory=list)
@@ -149,8 +152,36 @@ def claimed_relation(src: Source) -> str | None:
     return fn() if callable(fn) else None
 
 
-def is_adapter_file(name: str) -> bool:
-    return name.rsplit("/", 1)[-1].startswith("adapter_model")
+def measure_adapter(
+    rep: DiffReport, model_src: Source, base_src: Source, b: ModelIndex, **options
+) -> bool:
+    """Fill the report from a separate LoRA file; False if it can't be read as one."""
+    config = adapter.load_config(model_src)
+    found = config and adapter.inspect(model_src, base_src, b, config, **options)
+    if not found:
+        return False
+    rep.adapter, changes = found
+    rep.tensors = []
+    rep.n_layers = b.n_layers
+    rep.model_bytes = adapter.file_size(model_src)
+    for name, old, new in changes:
+        info = b.tensors[name]
+        rel, cos, frac = _delta(old, new)
+        rep.tensors.append(
+            TensorDiff(
+                name,
+                tensor_kind(name),
+                layer_of(name),
+                list(info.shape),
+                info.dtype,
+                info.dtype,
+                old.shape[0],
+                rel,
+                cos,
+                frac_changed=frac,
+            )
+        )
+    return True
 
 
 def diff(
@@ -171,7 +202,7 @@ def diff(
     rep = DiffReport(
         model=model_src.id,
         base=base_src.id,
-        declared_base=model_src.declared_base(),
+        declared_base=adapter.declared_base(model_src),
         reupload=reupload_check(model_src.files(), base_src.files()),
         claimed_relation=claimed_relation(model_src),
     )
@@ -181,10 +212,22 @@ def diff(
         rep.verdict = judge(rep) if judged else None
         return rep
 
-    m: ModelIndex = build_index(model_src)
     b: ModelIndex = build_index(base_src)
+    rep.adapter_only = adapter.holds_only_adapter(model_src)
+    lora_options = {
+        "k": k,
+        "budget": min(budget, adapter.BUDGET),
+        "workers": workers,
+        "seed": seed,
+    }
+    if rep.adapter_only and measure_adapter(rep, model_src, base_src, b, **lora_options):
+        rep.bytes_read = model_src.bytes_read + base_src.bytes_read
+        rep.seconds = time.perf_counter() - t0
+        rep.verdict = judge(rep) if judged else None
+        return rep
+
+    m: ModelIndex = build_index(model_src)
     rep.model_bytes = m.total_bytes
-    rep.adapter_only = all(is_adapter_file(f) for f in m.weight_files)
     rep.n_layers = max(m.n_layers, b.n_layers)
     shared = sorted(set(m.tensors) & set(b.tensors))
     rep.only_in_model = sorted(set(m.tensors) - set(b.tensors))
@@ -225,6 +268,9 @@ def diff(
     # thread, or idle BLAS threads spin and burn CPU (badly so on small hosts).
     with threadpool_limits(1), ThreadPoolExecutor(workers) as ex:
         rep.tensors = list(ex.map(one, plan))
+    if not any(t.changed for t in rep.tensors):
+        # An unchanged copy of the base may sit next to a LoRA, which is then the real change.
+        measure_adapter(rep, model_src, base_src, b, **lora_options)
     rep.bytes_read = model_src.bytes_read + base_src.bytes_read
     rep.seconds = time.perf_counter() - t0
     rep.verdict = judge(rep) if judged else None
