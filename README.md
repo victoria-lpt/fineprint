@@ -80,6 +80,8 @@ Private or gated models use your Hugging Face token (`HF_TOKEN` or `hf auth logi
   under 10 MB even for very large models.
 - **Same rows, both models.** It samples the same rows from the model and its base, so the
   differences line up exactly.
+- **Separate LoRA files.** It reads the LoRA's small matrices and a few rows of the base,
+  usually 10–20 MB, and works out the change without merging them.
 - **Readable evidence.** It looks at how much each part of the model moved, whether the
   change is low-rank (the signature of a LoRA adapter) and whether only the number format
   changed. Then it explains the result in one sentence.
