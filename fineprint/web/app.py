@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
 
+from ..adapter import declared_base
 from ..classifier import load as load_classifier
 from ..compare import DiffReport, diff
 from ..model import NoSafetensors
@@ -102,12 +103,12 @@ class Checker:
     def run(self, model: str, base: str | None) -> dict:
         src = self.open(model)
         if base is None:
-            declared = src.declared_base()
+            declared = declared_base(src)
             if not declared:
                 raise HTTPException(422, "Its model card names no base model. Add one to compare.")
             base = declared[0]
         if not REPO_ID.match(base):
-            raise HTTPException(422, f"Its model card names an unusual base: {base}")
+            raise HTTPException(422, f"It names an unusual base model: {base}")
         return summary(diff(src, self.open(base)))
 
 

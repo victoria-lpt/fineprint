@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import __version__
+from .adapter import declared_base
 from .compare import DiffReport, diff
 from .model import NoSafetensors, build_index
 from .sources import open_source
@@ -57,7 +58,7 @@ def info(
     src = open_source(model, revision)
     idx = build_index(src)
     console.print(f"[bold]{src.id}[/bold]")
-    console.print(f"declared base : {', '.join(src.declared_base()) or '—'}")
+    console.print(f"declared base : {', '.join(declared_base(src)) or '—'}")
     console.print(f"weight files  : {len(idx.weight_files)}")
     console.print(f"tensors       : {len(idx.tensors)}  ({idx.n_layers} layers)")
     console.print(f"dtypes        : {', '.join(f'{k}×{v}' for k, v in idx.dtypes.items())}")
@@ -154,7 +155,7 @@ def diff_cmd(
     """Compare a derivative with its base."""
     src = open_source(model)
     if base is None:
-        declared = src.declared_base()
+        declared = declared_base(src)
         if not declared:
             console.print("[red]No base_model in the model card; pass BASE explicitly.[/red]")
             raise typer.Exit(2)
