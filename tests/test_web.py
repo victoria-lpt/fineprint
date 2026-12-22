@@ -7,6 +7,7 @@ from fineprint.sources import LocalSource
 from fineprint.web import examples
 from fineprint.web.app import create_app
 from tests.conftest import N_LAYERS, base_tensors, save
+from tests.test_adapter import pairs, save_adapter
 
 
 @pytest.fixture
@@ -18,6 +19,9 @@ def client(tmp_path, base_dir, lora_dir, reupload_dir):
     folders["org/nameless"] = nameless
     folders["org/renamed"] = save(
         tmp_path / "renamed", {f"other.{n}": w for n, w in base_tensors().items()}
+    )
+    folders["org/adapter"] = save_adapter(
+        tmp_path / "adapter", pairs(), base_model_name_or_path="org/base"
     )
 
     def open_source(repo_id):
@@ -54,6 +58,12 @@ def test_says_when_it_cannot_compare(client):
     body = client.get("/api/check", params={"model": "org/renamed", "base": "org/base"}).json()
     assert body["label"] == "not_comparable" and body["pose"] == "inspect"
     assert body["warning"] is None and body["zones"] == {}
+
+
+def test_separate_lora_uses_the_base_it_names(client):
+    body = client.get("/api/check", params={"model": "org/adapter"}).json()
+    assert body["label"] == "lora_file" and body["base"] == "org/base"
+    assert body["pose"] == "happy" and body["title"] == "LoRA add-on for base"
 
 
 @pytest.mark.parametrize("bad", ["", "../etc/passwd", "/tmp/x", "no-slash", "a/b/c"])

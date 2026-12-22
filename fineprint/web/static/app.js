@@ -17,14 +17,15 @@ function size(n) {
   return n + " B";
 }
 
-// "Light fine-tune (LoRA) of SmolLM2-135M" -> highlighted kind, base kept on one line
+// "Light fine-tune (LoRA) of SmolLM2-135M" -> highlighted kind, base kept on one line.
+// Separate LoRA files read "LoRA add-on for ...".
 function headline(title, bad) {
   const box = $("answer");
   box.replaceChildren();
   box.className = "answer" + (bad ? " bad" : "");
-  const cut = title.lastIndexOf(" of ");
-  if (cut < 0) { box.append(el("span", "hl", title)); return; }
-  box.append(el("span", "hl", title.slice(0, cut)), " of ", el("span", "base", title.slice(cut + 4)));
+  const parts = title.match(/^(.+)( of | for )(\S+)$/);
+  if (!parts) { box.append(el("span", "hl", title)); return; }
+  box.append(el("span", "hl", parts[1]), parts[2], el("span", "base", parts[3]));
 }
 
 function busy(model) {
@@ -60,7 +61,7 @@ function show(r, example = false) {
   $("flag").textContent = r.warning ? "⚠ " + r.warning : "";
   $("flag").classList.toggle("bad", r.pose === "alarmed");
 
-  const zones = ["unrelated", "unknown"].includes(r.category) ? null : r.zones;
+  const zones = Object.keys(r.zones).length && r.category !== "unrelated" ? r.zones : null;
   $("where").classList.toggle("none", !zones);
   $("whereTitle").replaceChildren("Changed: ", el("b", "", r.where || "nothing"));
   $("zones").replaceChildren(...["vocabulary", "early", "middle", "late", "output"].map(z => {

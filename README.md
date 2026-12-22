@@ -35,7 +35,8 @@ plain words, what was actually changed, in a few seconds and without downloading
 | **Merge** | A blend of several fine-tuned models, e.g. made with mergekit. |
 | **Vocabulary-extended fine-tune** | New tokens added and trained, typical for a new language. |
 | **Doesn't match the base** | The weights are unrelated to the base the model card names. |
-| **Can't compare** | The main weights don't line up with the base, as in a separate LoRA file or a 4-bit MLX copy. |
+| **LoRA add-on** | A separate LoRA file that needs its base to run. Shows which layers it adjusts and how strongly. |
+| **Can't compare** | The main weights don't line up with the base, as in a 4-bit MLX copy. |
 
 It also checks the model card. If the card calls a model a fine-tune but nothing was
 changed, or calls it a quantized copy when it was trained, you get a warning:
