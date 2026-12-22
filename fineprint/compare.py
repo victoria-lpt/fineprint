@@ -78,6 +78,7 @@ class DiffReport:
     declared_base: list[str]
     reupload: ReuploadCheck
     claimed_relation: str | None = None
+    adapter_only: bool = False  # the weights are a separate adapter, e.g. an unmerged LoRA
     tensors: list[TensorDiff] = field(default_factory=list)
     only_in_model: list[str] = field(default_factory=list)
     only_in_base: list[str] = field(default_factory=list)
@@ -148,6 +149,10 @@ def claimed_relation(src: Source) -> str | None:
     return fn() if callable(fn) else None
 
 
+def is_adapter_file(name: str) -> bool:
+    return name.rsplit("/", 1)[-1].startswith("adapter_model")
+
+
 def diff(
     model_src: Source,
     base_src: Source,
@@ -179,6 +184,7 @@ def diff(
     m: ModelIndex = build_index(model_src)
     b: ModelIndex = build_index(base_src)
     rep.model_bytes = m.total_bytes
+    rep.adapter_only = all(is_adapter_file(f) for f in m.weight_files)
     rep.n_layers = max(m.n_layers, b.n_layers)
     shared = sorted(set(m.tensors) & set(b.tensors))
     rep.only_in_model = sorted(set(m.tensors) - set(b.tensors))
