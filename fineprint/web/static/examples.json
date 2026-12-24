@@ -95,7 +95,7 @@
    "category": "trained",
    "title": "Heavy fine-tune of SmolLM2-135M",
    "explanation": "All parts of the model were trained further; changed everywhere, most in the vocabulary.",
-   "warning": "Its model card calls it a quantized copy, but the weights were trained.",
+   "warning": null,
    "confidence": "medium",
    "probability": 0.8449076422652089,
    "zones": {
@@ -167,7 +167,7 @@
     0.14370522322433654,
     0.11382828105847272
    ],
-   "pose": "suspicious",
+   "pose": "happy",
    "bytes_read": 6664448,
    "model_bytes": 269030016,
    "seconds": 7.22
@@ -262,7 +262,7 @@
    "category": "copy",
    "title": "Same weights as SmolLM2-135M-Instruct",
    "explanation": "Re-saved without changing any weights. The vocabulary table was resized from 49,152 to 49,153 rows.",
-   "warning": "Its model card calls it a fine-tune. Nothing was changed.",
+   "warning": "Hugging Face lists it as a fine-tune. Nothing was changed.",
    "confidence": "high",
    "probability": null,
    "zones": {

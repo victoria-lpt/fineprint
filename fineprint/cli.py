@@ -113,7 +113,7 @@ def _print_details(r: DiffReport, top: int) -> None:
             console.print(f"[dim]·[/dim] {e}")
     console.print(
         f"[dim]declared base:[/dim] {', '.join(r.declared_base) or '—'}"
-        f"   [dim]card says:[/dim] {r.claimed_relation or '—'}"
+        f"   [dim]listed as:[/dim] {r.claimed_relation or '—'}"
     )
     console.print(f"[dim]file hashes:[/dim] {r.reupload.note}")
     if r.only_in_model or r.only_in_base or r.shape_mismatch:
