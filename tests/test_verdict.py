@@ -11,21 +11,26 @@ from tests.conftest import N_LAYERS, base_tensors, save
 
 
 class ClaimingSource(LocalSource):
-    """A local model whose 'model card' claims a relation, like Hub tags do."""
+    """A local model whose 'model card' claims a relation, or the Hub guesses one."""
 
-    def __init__(self, path, relation, base):
+    def __init__(self, path, relation, base, in_card):
         super().__init__(path)
-        self.relation, self.base = relation, base
+        self.relation, self.base, self.in_card = relation, base, in_card
 
     def declared_relation(self):
         return self.relation
+
+    def relation_in_card(self):
+        return self.in_card
 
     def declared_base(self):
         return [self.base]
 
 
-def run(model_dir, base_dir, relation=None):
-    src = ClaimingSource(model_dir, relation, str(base_dir)) if relation else LocalSource(model_dir)
+def run(model_dir, base_dir, relation=None, in_card=True):
+    src = LocalSource(model_dir)
+    if relation:
+        src = ClaimingSource(model_dir, relation, str(base_dir), in_card)
     return diff(src, LocalSource(base_dir)).verdict
 
 
@@ -71,6 +76,8 @@ def test_exact_copy_with_false_claim(base_dir, reupload_dir):
     v = run(reupload_dir, base_dir, relation="finetune")
     assert v.label == "exact_copy" and v.category == "copy"
     assert v.claim_warning == "Its model card calls it a fine-tune. Nothing was changed."
+    v = run(reupload_dir, base_dir, relation="finetune", in_card=False)
+    assert v.claim_warning == "Hugging Face lists it as a fine-tune. Nothing was changed."
 
 
 def test_lora(base_dir, lora_dir):
@@ -109,10 +116,12 @@ def test_full_finetune_with_zones(tmp_path, base_dir):
     for n, w in t.items():
         layer = int(n.split(".")[2]) if ".layers." in n else 0
         t[n] = w + r.normal(size=w.shape).astype(np.float32) * 0.008 * (1 + layer / 2)
-    v = run(save(tmp_path / "ft", t), base_dir, relation="quantized")
+    model = save(tmp_path / "ft", t)
+    v = run(model, base_dir, relation="quantized")
     assert v.label == "full_finetune" and v.title.startswith("Moderate")
     assert v.zones["late"] == 1.0
     assert v.claim_warning and "weights were trained" in v.claim_warning
+    assert run(model, base_dir, relation="quantized", in_card=False).claim_warning is None
 
 
 def test_precision_change(tmp_path, base_dir):

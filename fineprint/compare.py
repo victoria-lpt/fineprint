@@ -80,6 +80,7 @@ class DiffReport:
     declared_base: list[str]
     reupload: ReuploadCheck
     claimed_relation: str | None = None
+    claim_in_card: bool = False  # written by the author, not guessed by the Hub
     adapter_only: bool = False  # the weights are a separate adapter, e.g. an unmerged LoRA
     adapter: AdapterInfo | None = None  # set when that adapter is a LoRA we can read
     tensors: list[TensorDiff] = field(default_factory=list)
@@ -152,6 +153,11 @@ def claimed_relation(src: Source) -> str | None:
     return fn() if callable(fn) else None
 
 
+def claim_in_card(src: Source) -> bool:
+    fn = getattr(src, "relation_in_card", None)
+    return fn() if callable(fn) else False
+
+
 def measure_adapter(
     rep: DiffReport, model_src: Source, base_src: Source, b: ModelIndex, **options
 ) -> bool:
@@ -205,6 +211,7 @@ def diff(
         declared_base=adapter.declared_base(model_src),
         reupload=reupload_check(model_src.files(), base_src.files()),
         claimed_relation=claimed_relation(model_src),
+        claim_in_card=claim_in_card(model_src),
     )
     if rep.reupload.identical and not force:
         rep.seconds = time.perf_counter() - t0

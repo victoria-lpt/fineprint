@@ -38,8 +38,8 @@ plain words, what was actually changed, in a few seconds and without downloading
 | **LoRA add-on** | A separate LoRA file that needs its base to run. Shows which layers it adjusts and how strongly. |
 | **Can't compare** | The main weights don't line up with the base, as in a 4-bit MLX copy. |
 
-It also checks the model card. If the card calls a model a fine-tune but nothing was
-changed, or calls it a quantized copy when it was trained, you get a warning:
+It also checks the label. If a model is listed as a fine-tune but nothing was changed,
+or its card calls it a quantized copy when it was trained, you get a warning:
 
 <p>
   <img src="assets/narwhal-happy.svg" width="56" alt="" align="absmiddle"> label matches the weights

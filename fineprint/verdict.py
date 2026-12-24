@@ -471,13 +471,15 @@ def claim_warning(rep: DiffReport, v: Verdict) -> str | None:
     claimed = rep.claimed_relation
     if not claimed or (rep.declared_base and rep.base not in rep.declared_base):
         return None
-    said = CLAIMED.get(claimed, claimed)
+    who = "Its model card calls it" if rep.claim_in_card else "Hugging Face lists it as"
+    said = f"{who} {CLAIMED.get(claimed, claimed)}"
     if v.category == "copy" and claimed in ("finetune", "adapter", "merge"):
-        return f"Its model card calls it {said}. Nothing was changed."
+        return f"{said}. Nothing was changed."
     if v.category == "precision" and claimed in ("finetune", "adapter"):
-        return f"Its model card calls it {said}. Only the number precision changed."
-    if v.category == "trained" and claimed == "quantized":
-        return "Its model card calls it a quantized copy, but the weights were trained."
+        return f"{said}. Only the number precision changed."
+    # The Hub guesses "quantized" even for some trained models, so trust only the card here.
+    if v.category == "trained" and claimed == "quantized" and rep.claim_in_card:
+        return f"{said}, but the weights were trained."
     return None
 
 

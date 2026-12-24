@@ -207,6 +207,11 @@ class HubSource(_Counter):
                 return parts[1]
         return None
 
+    def relation_in_card(self) -> bool:
+        """Did the author write that relation? If not, the Hub guessed it."""
+        card = self._model_info().card_data
+        return bool(card and card.get("base_model_relation"))
+
     def declared_base(self) -> list[str]:
         info = self._model_info()
         card = getattr(info, "card_data", None) or getattr(info, "cardData", None)

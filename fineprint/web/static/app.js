@@ -132,7 +132,7 @@ function showFacts(r) {
   const rows = [
     ["Compared with", document.createTextNode(r.base)],
     ["Confidence", document.createTextNode(confidence(r))],
-    ["Model card says", document.createTextNode(r.claimed || "—")],
+    ["Listed as", document.createTextNode(r.claimed || "—")],
     ["Measured", evidence],
     ["Read", document.createTextNode(`${size(r.bytes_read)}${total} in ${r.seconds}s`)],
   ];
