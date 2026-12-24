@@ -2,6 +2,11 @@
 // Examples were checked ahead of time (examples.json), so they show instantly.
 let EXAMPLES = [];
 
+// On Hugging Face the page is only files, and checks go to the free server, which sleeps when idle.
+const SERVER = location.hostname.endsWith(".hf.space") ? "https://fineprint-wayv.onrender.com" : "";
+let awake = !SERVER;
+let turn = 0;  // counts what was asked, so a late answer never replaces a newer one
+
 const $ = id => document.getElementById(id);
 
 function el(tag, cls, text) {
@@ -28,12 +33,26 @@ function headline(title, bad) {
   box.append(el("span", "hl", parts[1]), parts[2], el("span", "base", parts[3]));
 }
 
+// Resolves once the server answers. A sleeping one refuses, or keeps us waiting, for up to a minute.
+let waking;
+function wake() {
+  return waking ??= (async () => {
+    for (const end = Date.now() + 150000; !awake && Date.now() < end;) {
+      try {
+        awake = (await fetch(SERVER + "/api/ready", { signal: AbortSignal.timeout(75000) })).ok;
+      } catch { /* still asleep */ }
+      if (!awake) await new Promise(r => setTimeout(r, 3000));
+    }
+    waking = undefined;  // after giving up, the next check tries again
+  })();
+}
+
 function busy(model) {
   $("tag").textContent = "";
   $("mascot").innerHTML = narwhal("probe");
   $("answer").className = "answer busy";
-  $("answer").textContent = "Reading a few MB of weights…";
-  $("meaning").textContent = model;
+  $("answer").textContent = awake ? "Reading a few MB of weights…" : "Waking up the free server…";
+  $("meaning").textContent = awake ? model : "This can take a minute. Your check starts by itself.";
   $("flag").textContent = "";
   $("rest").classList.add("hide");
   $("go").disabled = true;
@@ -139,20 +158,28 @@ async function check(model, picked = false) {
   highlight(model);
   history.replaceState(null, "", "?model=" + encodeURIComponent(model));
   const known = EXAMPLES.find(e => e.result.model === model);
+  const mine = ++turn;
   if (known) return show(known.result, true);
   busy(model);
   try {
-    const res = await fetch("/api/check?model=" + encodeURIComponent(model));
+    if (!awake) {
+      await wake();
+      if (mine !== turn) return;
+      if (awake) busy(model);
+    }
+    const res = await fetch(SERVER + "/api/check?model=" + encodeURIComponent(model));
     const body = await res.json();
+    if (mine !== turn) return;
     if (!res.ok) return failed(body.detail || "Something went wrong.");
     show(body);
   } catch {
-    failed("The server didn't answer. Try again in a moment.");
+    if (mine === turn) failed("The server didn't answer. Try again in a moment.");
   }
 }
 
 async function start() {
-  try { EXAMPLES = await (await fetch("/static/examples.json")).json(); } catch { EXAMPLES = []; }
+  if (!awake) wake();
+  try { EXAMPLES = await (await fetch("static/examples.json")).json(); } catch { EXAMPLES = []; }
   if (EXAMPLES.length) $("examples").append(el("span", "try", "Try an example:"));
   EXAMPLES.forEach(({ name, result }) => {
     const b = el("button", "ex", name);
