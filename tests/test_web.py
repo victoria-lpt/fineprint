@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from fineprint.sources import LocalSource
 from fineprint.web import examples
-from fineprint.web.app import create_app
+from fineprint.web.app import SPACE, create_app
 from tests.conftest import N_LAYERS, base_tensors, save
 from tests.test_adapter import pairs, save_adapter
 
@@ -37,6 +37,14 @@ def test_page_loads(client):
     r = client.get("/")
     assert r.status_code == 200 and "FinePrint" in r.text
     assert client.get("/static/narwhal.js").status_code == 200
+
+
+def test_only_our_space_may_call_the_server(client):
+    r = client.get("/api/ready", headers={"Origin": SPACE})
+    assert r.json() == {"ready": True}
+    assert r.headers["access-control-allow-origin"] == SPACE
+    r = client.get("/api/ready", headers={"Origin": "https://example.org"})
+    assert "access-control-allow-origin" not in r.headers
 
 
 def test_check_lora(client):

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
@@ -31,6 +32,8 @@ from .examples import load as load_examples
 STATIC = Path(__file__).parent / "static"
 REPO_ID = re.compile(r"^[A-Za-z0-9][\w.-]{0,95}/[\w.-]{1,96}$")
 CACHE_SIZE = 256
+# The same page lives on Hugging Face as plain files and asks this server only for new checks.
+SPACE = "https://victoria-lpt-fineprint.static.hf.space"
 
 OpenSource = Callable[[str], Source]
 
@@ -130,7 +133,13 @@ async def warm_up(app: FastAPI):
 
 def create_app(open_source: OpenSource = hub, examples: list[dict] | None = None) -> FastAPI:
     app = FastAPI(title="FinePrint", docs_url=None, redoc_url=None, lifespan=warm_up)
+    app.add_middleware(CORSMiddleware, allow_origins=[SPACE], allow_methods=["GET"])
     checker = Checker(open_source, load_examples() if examples is None else examples)
+
+    @app.get("/api/ready")
+    async def ready() -> dict:
+        """The page calls this when it opens, to wake a sleeping server early."""
+        return {"ready": True}
 
     @app.get("/api/check")
     async def check(
